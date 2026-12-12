@@ -13,3 +13,8 @@ rl/runs/
 rl/logs/
 rl/*.log
 rl/__pycache__/
+
+rl/runs/
+rl/logs/
+rl/*.log
+rl/__pycache__/
