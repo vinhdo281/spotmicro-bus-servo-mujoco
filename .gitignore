@@ -3,3 +3,8 @@ __pycache__/
 *.log
 .vscode/
 ~$*
+
+rl/runs/
+rl/logs/
+rl/*.log
+rl/__pycache__/
