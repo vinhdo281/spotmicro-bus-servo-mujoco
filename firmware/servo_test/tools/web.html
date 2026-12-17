@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test servo bus</title>
+<style>
+:root{color-scheme:dark;--page:#0f0f0f;--surface:#191919;--line:#2e2e2e;--text:#efefef;--muted:#9c9c9c;
+  --s1:#338ced;--s2:#e76624;--good:#0aac23;--warn:#d28e05;--bad:#eb6263}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--text);font:14px/1.45 system-ui,sans-serif;padding:0 16px 40px;max-width:1200px;margin-inline:auto}
+header{position:sticky;top:0;z-index:2;background:var(--page);display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line)}
+h1{font-size:19px;margin:0}
+h2{font-size:16px;margin:0}
+h3{font-size:12px;color:var(--muted);margin:14px 0 4px;font-weight:600}
+.pill{border:1px solid var(--line);border-radius:99px;padding:3px 10px;background:var(--surface)}
+.tag.good::before{content:"● ";color:var(--good)}
+.tag.warn::before{content:"▲ ";color:var(--warn)}
+.tag.bad::before{content:"■ ";color:var(--bad)}
+.banner{margin-top:12px;border:1px solid var(--warn);border-radius:8px;padding:10px 12px;display:none}
+button,input{background:#242424;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 12px;font:inherit}
+button{cursor:pointer}
+button:hover:enabled{border-color:var(--muted)}
+button:disabled{opacity:.4;cursor:default}
+input[type=number]{width:80px}
+input[type=range]{flex:1;min-width:160px;padding:0;accent-color:var(--s1)}
+input[type=checkbox]{vertical-align:middle}
+#stop{margin-left:auto;background:#a62a2c;border-color:var(--bad);font-weight:700;font-size:16px;padding:10px 24px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:12px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));margin-top:10px}
+.card{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.card .k{color:var(--muted);font-size:12px}
+.card .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.card.wide{grid-column:span 2}.card.wide .v{font-size:14px}
+.card .n{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.legend{display:flex;gap:14px;font-size:12px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.two{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+@media(max-width:760px){.two{grid-template-columns:1fr}}
+svg{display:block;width:100%}
+svg text{fill:var(--muted);font-size:11px}
+#tip{position:fixed;display:none;background:#000;border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;pointer-events:none;white-space:pre;z-index:3}
+pre{max-height:260px;overflow:auto;font-size:12px;margin:8px 0 0;white-space:pre-wrap}
+table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid var(--line);padding:3px 8px;text-align:right}
+</style>
+</head>
+<body>
+<header>
+  <h1>Test servo bus</h1>
+  <span class="pill" id="conn">đang kết nối…</span>
+  <span class="pill" id="busy"></span>
+  <button id="stop" title="Phím Esc">DỪNG / NHẢ LỰC</button>
+</header>
+<div class="banner" id="banner"></div>
+
+<div class="box">
+  <div class="btns">
+    <button class="act" data-cmd="scan 30">Quét ID 0–30</button>
+    <button class="act" data-cmd="scan 254">Quét hết 0–254</button>
+    <span>Biên độ test ±<input type="number" id="amp" value="30" min="1" max="135">°</span>
+    <button class="act" id="ampSet">Đặt</button>
+    <span style="width:16px"></span>
+    <button class="act move" id="testSel">Test con đã chọn (≤2)</button>
+    <button class="act move" id="streamSel">Stream con đã chọn (≤2)</button>
+  </div>
+  <div class="btns" style="margin-top:10px">
+    <span>Đổi ID: từ <input type="number" id="idFrom" min="0" max="254" value="0">
+    sang <input type="number" id="idTo" min="0" max="254" value="1"></span>
+    <button class="act" id="idSet">Đổi ID</button>
+  </div>
+</div>
+
+<div id="servos"></div>
+
+<div class="box">
+  <h2>Log từ board</h2>
+  <pre id="log"></pre>
+</div>
+<details class="box">
+  <summary>Bảng mẫu đọc gần nhất</summary>
+  <table><thead><tr><th>t (s)</th><th>ID</th><th>đọc (°)</th><th>đích (°)</th></tr></thead><tbody id="rows"></tbody></table>
+</details>
+<div id="tip"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const deg = p => (p - 500) * 270 / 2000;
+const fmt = (v, d = 1) => v == null || Number.isNaN(v) ? "—" : v.toFixed(d);
+// Số T của PRTV: coi là °F (64..90 mà servo sờ mát), chưa kiểm chứng với tài liệu.
+const tempC = t => (t - 32) * 5 / 9;
+const WIN = 30000;                       // cửa sổ biểu đồ: 30 s
+let since = 0, epoch = 0, up = 0, busy = "", servos = [], shownIds = "", confirmed = false;
+const hist = {};                         // id -> {angle: [[ms, đọc, đích]], tv: [[ms, t, v]]}
+const hover = {};                        // id biểu đồ -> {x, cx, cy}
+
+async function send(cmd, moves) {
+  if (moves && !confirmed) {
+    const hot = servos.map(s => `ID ${s.id}: ${fmt(tempC(s.t), 0)} °C`).join(", ");
+    if (!confirm("Servo sắp quay.\n\nServo đã để rời (hoặc robot đã kê lên) và sờ không nóng?\n" + hot)) return;
+    confirmed = true;
+  }
+  const r = await fetch("/cmd", {method: "POST", headers: {"X-Monitor": "1"}, body: cmd}).catch(() => null);
+  if (!r || !r.ok) flash(r && r.status === 409 ? "Board đang bận, đợi lệnh trước xong." : "Không gửi được lệnh: " + cmd);
+}
+let flashUntil = 0, flashText = "";
+function flash(t) { flashText = t; flashUntil = Date.now() + 4000; }
+
+$("#stop").onclick = () => send("stop");
+addEventListener("keydown", e => { if (e.key === "Escape") send("stop"); });
+document.querySelectorAll("button[data-cmd]").forEach(b => b.onclick = () => send(b.dataset.cmd));
+$("#ampSet").onclick = () => send("amp " + Math.round(+$("#amp").value));
+const picked = () => [...document.querySelectorAll("input.pick:checked")].map(c => c.value);
+for (const [id, verb] of [["#testSel", "test"], ["#streamSel", "stream"]])
+  $(id).onclick = () => {
+    const p = picked();
+    if (p.length < 1 || p.length > 2) return flash("Chọn 1 hoặc 2 servo (ô 'chọn' ở mỗi servo).");
+    send(verb + " " + p.join(" "), true);
+  };
+$("#idSet").onclick = () => {
+  const a = Math.round(+$("#idFrom").value), b = Math.round(+$("#idTo").value);
+  if (confirm(`Đổi ID ${a} thành ${b}?\nChỉ được cắm MỘT servo đang mang ID ${a}. ID lưu vào servo.`)) send(`setid ${a} ${b}`);
+};
+
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "text" ? n.textContent = v : n.setAttribute(k, v);
+  n.append(...kids);
+  return n;
+}
+const CARDS = [["pos", "Góc đang đọc"], ["target", "Góc đích"], ["err", "Sai lệch (đích − đọc)"], ["speed", "Tốc độ (tính từ vị trí)"],
+  ["t", "Nhiệt độ"], ["v", "Điện áp (số thô V)"], ["load", "Tải / dòng"], ["torque", "Lực"],
+  ["ok", "Đọc thành công"], ["lat", "Độ trễ một lần đọc"], ["mode", "Chế độ (PMOD)"], ["stb", "PSTB (chưa rõ nghĩa)"], ["ver", "Phiên bản (PVER)"]];
+
+function build() {
+  const root = $("#servos");
+  root.textContent = "";
+  if (!servos.length) return root.append(el("div", {class: "box", text: "Chưa có servo nào trong bảng. Bấm 'Quét ID'."}));
+  servos.forEach((s, i) => {
+    const pick = el("input", {type: "checkbox", class: "pick", value: s.id});
+    pick.checked = i < 2;
+    const slider = el("input", {type: "range", min: 0, max: 270, step: 1, value: s.pos >= 0 ? Math.round(deg(s.pos)) : 135});
+    const num = el("input", {type: "number", min: 0, max: 270, value: slider.value});
+    slider.oninput = () => num.value = slider.value;
+    num.oninput = () => slider.value = num.value;
+    const go = el("button", {class: "act move", text: "Quay tới"});
+    go.onclick = () => send(`move ${s.id} ${Math.min(270, Math.max(0, Math.round(+num.value)))}`, true);
+    const test = el("button", {class: "act move", text: "Test"});
+    test.onclick = () => send("test " + s.id, true);
+    const stream = el("button", {class: "act move", text: "Stream 50 Hz"});
+    stream.onclick = () => send("stream " + s.id, true);
+
+    const cards = el("div", {class: "grid"});
+    for (const [k, label] of CARDS)
+      cards.append(el("div", {class: k === "ver" ? "card wide" : "card"}, el("div", {class: "k", text: label}),
+        el("div", {class: "v", "data-k": k, text: "—"}), el("div", {class: "n", "data-n": k})));
+
+    const chart = (kind, h) => {
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      g.id = kind + s.id;
+      g.setAttribute("height", h);
+      g.addEventListener("mousemove", e => { hover[g.id] = {x: e.offsetX, cx: e.clientX, cy: e.clientY}; draw(); });
+      g.addEventListener("mouseleave", () => { delete hover[g.id]; $("#tip").style.display = "none"; draw(); });
+      return g;
+    };
+    const legend = el("div", {class: "legend"});
+    for (const [c, name] of [["var(--s1)", "Đọc được"], ["var(--s2)", "Lệnh đích"]])
+      legend.append(el("span", {}, el("i", {style: "background:" + c}), name));
+
+    root.append(el("section", {class: "box", "data-id": s.id},
+      el("div", {class: "btns"}, el("h2", {text: "Servo ID " + s.id}), el("span", {class: "tag", "data-k": "state"}),
+        el("label", {}, pick, " chọn"), test, stream),
+      el("div", {class: "btns", style: "margin-top:8px"}, "Góc", slider, num, "°", go),
+      cards,
+      el("h3", {text: "Góc (°), 30 s gần nhất"}), legend, chart("angle", 190),
+      el("div", {class: "two"},
+        el("div", {}, el("h3", {text: "Nhiệt độ °C (giả sử T là °F)"}), chart("temp", 110)),
+        el("div", {}, el("h3", {text: "Điện áp, số thô V"}), chart("volt", 110))),
+      el("div", {class: "n", "data-k": "raw", style: "color:var(--muted);font-size:12px"})));
+  });
+}
+
+function update() {
+  for (const s of servos) {
+    const box = document.querySelector(`section[data-id="${s.id}"]`);
+    if (!box) continue;
+    const set = (k, v, note = "") => {
+      box.querySelector(`[data-k="${k}"]`).textContent = v;
+      const n = box.querySelector(`[data-n="${k}"]`);
+      if (n) n.textContent = note;
+    };
+    const online = s.age != null && s.age < 1.5;
+    const tag = box.querySelector('[data-k="state"]');
+    tag.className = "tag " + (online ? "good" : "bad");
+    tag.textContent = online ? "đang trả lời" : "mất liên lạc" + (s.age != null ? ` ${fmt(s.age, 0)} s` : "");
+    set("pos", s.pos >= 0 ? fmt(deg(s.pos)) + "°" : "—", "số " + s.pos);
+    set("target", s.target >= 0 ? fmt(deg(s.target)) + "°" : "—", s.target >= 0 ? "số " + s.target : "chưa ra lệnh");
+    set("err", s.pos >= 0 && s.target >= 0 ? fmt(deg(s.target) - deg(s.pos)) + "°" : "—");
+    const a = (hist[s.id] || {}).angle || [];
+    let speed = null;
+    if (a.length > 1) {
+      const last = a[a.length - 1];
+      for (let i = a.length - 2; i >= 0; i--)
+        if (last[0] - a[i][0] >= 150) {
+          if (up - last[0] < 1000) speed = (last[1] - a[i][1]) / (last[0] - a[i][0]) * 1000;
+          break;
+        }
+    }
+    set("speed", speed == null ? "—" : fmt(speed, 0) + " °/s");
+    set("t", s.t >= 0 ? fmt(tempC(s.t), 0) + " °C" : "—", s.t >= 0 ? `số T=${s.t}, giả sử là °F` : "");
+    set("v", s.v >= 0 ? String(s.v) : "—", s.v >= 0 ? `nếu là V×10: ${fmt(s.v / 10)} V (chưa kiểm chứng)` : "");
+    set("load", "—", "giao thức không có lệnh đọc");
+    set("torque", s.torque === 1 ? "đang giữ" : s.torque === 0 ? "đã nhả" : "chưa biết", "theo lệnh đã gửi");
+    const n = s.ok + s.fail;
+    set("ok", n ? fmt(100 * s.ok / n) + "%" : "—", `${s.ok} được / ${s.fail} lỗi`);
+    set("lat", s.latUs ? fmt(s.latUs / 1000, 2) + " ms" : "—");
+    const body = r => r.replace(/^#(\d{3})?@?/, "").replace(/!$/, "").trim();
+    set("mode", body(s.mode) || "—", s.mode);
+    set("stb", body(s.stb) || "—", s.stb || "không trả lời");
+    set("ver", body(s.ver).replace(/STG$/, "") || "—");
+    set("raw", "PRTV thô: " + (s.rtv || "—"));
+  }
+}
+
+function chart(svg, t0, t1, series, unit, fixed) {
+  const W = svg.clientWidth || 600, H = +svg.getAttribute("height"), L = 40, R = 8, T = 6, B = 18;
+  let lo = Infinity, hi = -Infinity;
+  for (const s of series) for (const [, v] of s.pts) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  if (lo === Infinity) { svg.innerHTML = `<text x="${L}" y="${H / 2}">chưa có dữ liệu</text>`; return; }
+  const pad = Math.max((hi - lo) * 0.1, fixed);
+  lo -= pad; hi += pad;
+  const x = t => L + (t - t0) / (t1 - t0) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  let out = "";
+  for (let i = 0; i <= 3; i++) {
+    const v = lo + (hi - lo) * i / 3;
+    out += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(0)}</text>`;
+  }
+  for (let s = 0; s <= 30; s += 10)
+    out += `<text x="${x(t1 - s * 1000)}" y="${H - 4}" text-anchor="${s ? "middle" : "end"}">${s ? "-" + s + " s" : "nay"}</text>`;
+  for (const s of series) {
+    let d = "", prev = -1e9;
+    for (const [t, v] of s.pts) {
+      d += (t - prev > 2500 ? "M" : "L") + x(t).toFixed(1) + " " + y(v).toFixed(1);
+      prev = t;
+    }
+    out += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }
+  const h = hover[svg.id];
+  if (h && h.x >= L && h.x <= W - R) {
+    const t = t0 + (h.x - L) / (W - L - R) * (t1 - t0);
+    const lines = [`${((t1 - t) / 1000).toFixed(1)} s trước`];
+    for (const s of series) {
+      let best = null;
+      for (const p of s.pts) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+      if (best && Math.abs(best[0] - t) < 1500) {
+        lines.push(`${s.name}: ${best[1].toFixed(unit === "°" ? 1 : 0)}${unit}`);
+        out += `<circle cx="${x(best[0])}" cy="${y(best[1])}" r="4" fill="${s.color}" stroke="var(--surface)" stroke-width="2"/>`;
+      }
+    }
+    out += `<line x1="${h.x}" x2="${h.x}" y1="${T}" y2="${H - B}" stroke="var(--muted)"/>`;
+    const tip = $("#tip");
+    tip.textContent = lines.join("\n");
+    tip.style.display = "block";
+    tip.style.left = Math.min(h.cx + 14, innerWidth - 180) + "px";
+    tip.style.top = (h.cy + 14) + "px";
+  }
+  svg.innerHTML = out;
+}
+
+function draw() {
+  const t1 = up, t0 = up - WIN;
+  for (const s of servos) {
+    const h = hist[s.id] || {angle: [], tv: []};
+    const a = document.getElementById("angle" + s.id);
+    if (!a) continue;
+    chart(a, t0, t1, [
+      {name: "Lệnh đích", color: "var(--s2)", pts: h.angle.filter(p => p[0] >= t0 && p[2] != null).map(p => [p[0], p[2]])},
+      {name: "Đọc được", color: "var(--s1)", pts: h.angle.filter(p => p[0] >= t0).map(p => [p[0], p[1]])}], "°", 5);
+    chart(document.getElementById("temp" + s.id), t0, t1, [{name: "T", color: "var(--s1)", pts: h.tv.filter(p => p[0] >= t0).map(p => [p[0], p[1]])}], "", 3);
+    chart(document.getElementById("volt" + s.id), t0, t1, [{name: "V", color: "var(--s1)", pts: h.tv.filter(p => p[0] >= t0).map(p => [p[0], p[2]])}], "", 3);
+  }
+}
+
+async function tick() {
+  try {
+    const d = await (await fetch(`/data?since=${since}&epoch=${epoch}`, {signal: AbortSignal.timeout(3000)})).json();
+    if (d.epoch !== epoch) { epoch = d.epoch; for (const k in hist) delete hist[k]; }
+    since = d.seq; up = d.up; busy = d.busy; servos = d.servos;
+    const get = id => hist[id] || (hist[id] = {angle: [], tv: []});
+    for (const [, ms, id, pos, target] of d.samples)
+      get(id).angle.push([ms, deg(pos), target >= 0 ? deg(target) : null]);
+    for (const s of servos) {
+      const h = get(s.id);
+      if (s.t >= 0 && s.age != null && s.age < 1.5 && (!h.tv.length || up - h.tv[h.tv.length - 1][0] >= 500)) h.tv.push([up, tempC(s.t), s.v]);
+      for (const k of ["angle", "tv"]) while (h[k].length && h[k][0][0] < up - WIN - 2000) h[k].shift();
+    }
+
+    const conn = $("#conn");
+    conn.className = "pill tag " + (d.error ? "bad" : "good");
+    conn.textContent = d.error ? "mất kết nối board" : "đã nối board";
+    $("#busy").textContent = d.error ? "" : busy ? "đang chạy: " + busy : "rảnh";
+    document.querySelectorAll(".act").forEach(b => b.disabled = !!busy || !!d.error);
+
+    const notes = [];
+    if (d.error) notes.push(d.error);
+    if (Date.now() < flashUntil) notes.push(flashText);
+    for (const s of servos) if (s.t >= 0 && tempC(s.t) >= 60) notes.push(`Servo ${s.id} nóng: ${fmt(tempC(s.t), 0)} °C (T=${s.t}).`);
+    $("#banner").style.display = notes.length ? "block" : "none";
+    $("#banner").textContent = notes.join(" · ");
+
+    const ids = servos.map(s => s.id).join();
+    if (ids !== shownIds || !$("#servos").childElementCount) {
+      shownIds = ids;
+      build();
+      document.querySelectorAll(".act").forEach(b => b.disabled = !!busy || !!d.error);
+    }
+    update();
+    draw();
+
+    const log = $("#log"), txt = d.log.join("\n");
+    if (log.textContent !== txt) {
+      const bottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+      log.textContent = txt;
+      if (bottom) log.scrollTop = log.scrollHeight;
+    }
+    if ($("details").open) {
+      const rows = [];
+      for (const [id, h] of Object.entries(hist))
+        for (const p of h.angle.slice(-10)) rows.push([p[0], id, p[1], p[2]]);
+      rows.sort((a, b) => b[0] - a[0]);
+      $("#rows").replaceChildren(...rows.slice(0, 20).map(([ms, id, a, t]) =>
+        el("tr", {}, ...[fmt(ms / 1000, 2), id, fmt(a), fmt(t)].map(v => el("td", {text: v})))));
+    }
+  } catch (e) {
+    $("#conn").className = "pill tag bad";
+    $("#conn").textContent = "mất kết nối web server";
+  }
+  setTimeout(tick, 120);
+}
+tick();
+</script>
+</body>
+</html>

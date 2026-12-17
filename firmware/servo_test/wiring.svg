@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="620" viewBox="0 0 940 620" font-family="sans-serif" font-size="15">
+<rect width="940" height="620" fill="#ffffff"/>
+<text x="470" y="32" text-anchor="middle" fill="#111" font-size="19">Nối servo bus thẳng vào STM32H523 (WeAct), không qua ZLink</text>
+
+<rect x="40" y="70" width="200" height="260" rx="8" fill="#f3e8ff" stroke="#333"/>
+<text x="140" y="96" text-anchor="middle" font-weight="bold">STM32H523CET6</text>
+<text x="228" y="135" text-anchor="end">PA9 (TX)</text>
+<text x="228" y="205" text-anchor="end">PA10 (RX)</text>
+<text x="228" y="295" text-anchor="end">G</text>
+
+<rect x="620" y="70" width="110" height="260" rx="8" fill="#e8f0ff" stroke="#333"/>
+<text x="675" y="96" text-anchor="middle" font-weight="bold">Servo 1</text>
+<rect x="780" y="70" width="110" height="260" rx="8" fill="#e8f0ff" stroke="#333"/>
+<text x="835" y="96" text-anchor="middle" font-weight="bold">Servo 2</text>
+<text x="634" y="135">S</text><text x="634" y="215">V+</text><text x="634" y="295">GND</text>
+<text x="794" y="135">S</text><text x="794" y="215">V+</text><text x="794" y="295">GND</text>
+
+<g stroke-width="3" fill="none">
+  <path d="M240 130 H330 M410 130 H620" stroke="#e9a100"/>
+  <path d="M240 200 H470 V130" stroke="#e9a100"/>
+  <path d="M730 130 H780" stroke="#e9a100"/>
+  <path d="M730 210 H780" stroke="#d62828"/>
+  <path d="M730 290 H780" stroke="#000000"/>
+  <path d="M240 290 H620" stroke="#000000"/>
+  <path d="M340 420 H290 V290" stroke="#000000"/>
+  <path d="M500 420 H560 V299 A9 9 0 0 1 560 281 V210 H620" stroke="#d62828"/>
+</g>
+<rect x="330" y="118" width="80" height="24" fill="#fff7e0" stroke="#333" stroke-width="2"/>
+<text x="370" y="135" text-anchor="middle">1 kΩ</text>
+<circle cx="470" cy="130" r="6" fill="#e9a100"/>
+<circle cx="290" cy="290" r="6" fill="#000000"/>
+<text x="545" y="121" text-anchor="middle" fill="#b07c00" font-size="13">dây tín hiệu</text>
+
+<rect x="340" y="380" width="160" height="80" rx="8" fill="#ffecec" stroke="#333"/>
+<text x="420" y="406" text-anchor="middle" font-weight="bold">Nguồn servo</text>
+<text x="352" y="427" font-size="18">−</text>
+<text x="488" y="427" text-anchor="end" font-size="18">+</text>
+<text x="420" y="448" text-anchor="middle" font-size="13">đúng áp ghi trên tem</text>
+
+<g fill="#111" font-size="14">
+  <text x="40" y="498">1. V+ chạm vào PA9 / PA10 là cháy board. Đo thông mạch xác định đúng chân giắc trước khi cắm.</text>
+  <text x="40" y="522">2. Bắt buộc nối chung GND. Không lấy nguồn servo từ chân 3V3 / 5V của board.</text>
+  <text x="40" y="546">3. Nhả lực: nút KEY trên board (PA0), hoặc nút ngoài giữa PB12 và G (không bắt buộc).</text>
+  <text x="40" y="570">4. Điện trở nằm trên nhánh TX. PA10 nối thẳng vào dây tín hiệu.</text>
+  <text x="40" y="594">5. Bật: STM32 trước, nguồn servo sau. Tắt: nguồn servo trước, STM32 sau.</text>
+</g>
+</svg>
