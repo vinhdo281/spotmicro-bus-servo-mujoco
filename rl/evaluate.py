@@ -1,11 +1,12 @@
-"""GPU evaluation (deterministic policy, no noise/push):  python evaluate.py loco runs/a2/model.pt"""
+"""GPU evaluation (deterministic policy, no noise/push):  python evaluate.py loco runs/walk_basic_earlystop/model.pt"""
 import sys, torch
 from spot_env import SpotEnv, JumpEnv, BipedEnv
 from ppo import ActorCritic
 task, path = sys.argv[1], sys.argv[2]
 ck = torch.load(path); dev = "cuda:0"; N = 512
-Env = {"loco": SpotEnv, "jump": JumpEnv, "biped": BipedEnv}[task]
-kw = dict(push=False, noise=False, randomize=False)
+Env = {"loco": SpotEnv, "jump": JumpEnv, "biped": BipedEnv, "handoff": SpotEnv}[task]
+import os
+kw = dict(push=False, noise=False, randomize=False, servo_vmax=float(os.environ.get("VMAX", 6)))
 def load(env):
     ac = ActorCritic(env.NUM_OBS, 12, tuple(ck["hidden"])).to(dev); ac.load_state_dict(ck["model"]); return ac
 def run(env, ac, T, cmd=None, per_step=None):
@@ -30,6 +31,7 @@ if task == "loco":
                 from spot_env import quat_rot_inv
                 vb = quat_rot_inv(env.qpos[:, 3:7], env.qvel[:, :3]); acc += torch.stack([vb[:, 0].mean(), vb[:, 1].mean(), env.qvel[:, 5].mean()]); n += 1
         print(c, "->", [round(x, 3) for x in (acc / n).tolist()], f"| ngã {100*fell.float().mean():.1f}%")
+    if len(sys.argv) > 3: sys.exit()
     # recovery
     env = Env(N, dev, episode_s=1000, recover_frac=1.0, **kw); ac = load(env)
     env.reset(torch.ones(N, dtype=torch.bool, device=dev)); o = env.obs()
@@ -39,6 +41,16 @@ if task == "loco":
         o, r, d, _ = env.step(a)
         if t in (50, 150, 300, 499):
             up = (-env.grav()[:, 2]); print(f"recover t={t*env.dt:4.1f}s: thẳng đứng(up>0.85) {100*(up>0.85).float().mean():.0f}% | z TB {env.qpos[:,2].mean():.3f}")
+elif task == "handoff":
+    task = "loco"; Env = SpotEnv
+    env = Env(N, dev, episode_s=1000, handoff_frac=1.0, **kw); ac = load(env)
+    env.reset(torch.ones(N, dtype=torch.bool, device=dev)); o = env.obs(); fell = torch.zeros(N, dtype=torch.bool, device=dev); ok = torch.zeros(N, dtype=torch.bool, device=dev)
+    for t in range(400):
+        env.cmd[:] = 0; env.t_cmd[:] = 1e9
+        with torch.no_grad(): a = ac.dist(o).mean
+        o, r, d, _ = env.step(a); fell |= d
+        up = -env.grav()[:, 2]; stood = (up > 0.85) & (env.qpos[:, 2] > 0.165)
+        if t in (25, 50, 100, 200, 399): print(f"handoff t={t*env.dt:4.1f}s: đứng dậy được (z>0.165, thẳng) {100*stood.float().mean():.0f}% | từng bị reset/ngã {100*fell.float().mean():.0f}%")
 elif task == "jump":
     env = Env(N, dev, episode_s=1000, **kw); ac = load(env); peaks = torch.zeros(N, device=dev); jumps = torch.zeros(N, device=dev); fell = torch.zeros(N, dtype=torch.bool, device=dev)
     env.reset(torch.ones(N, dtype=torch.bool, device=dev)); o = env.obs(); base = None

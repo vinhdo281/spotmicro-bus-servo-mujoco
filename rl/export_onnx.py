@@ -1,4 +1,4 @@
-"""python export_onnx.py runs/a1/model.pt policy.onnx  -> ONNX FP32 + .npz int8 (weights) + ước lượng flash"""
+"""python export_onnx.py runs/walk_basic/model.pt policy.onnx  -> ONNX FP32 + .npz int8 (weights) + ước lượng flash"""
 import sys, numpy as np, torch
 from ppo import ActorCritic
 ck = torch.load(sys.argv[1], map_location="cpu"); ac = ActorCritic(45, 12, tuple(ck["hidden"])); ac.load_state_dict(ck["model"]); ac.eval()
