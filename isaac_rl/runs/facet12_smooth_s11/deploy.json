@@ -1,0 +1,9 @@
+{
+ "act_filter": 0.5,
+ "front_res": 0.4,
+ "smooth_coef": 1.0,
+ "smooth_sat": true,
+ "force_noise": 0.15,
+ "swing_scale": 1.25,
+ "smooth_up_w": 0.2
+}

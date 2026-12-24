@@ -1,0 +1,16 @@
+{
+ "act_filter": 0.5,
+ "smooth_coef": 1.0,
+ "step_gain": 0.0,
+ "step_target": 0.03,
+ "facet": [
+  12.0,
+  12.0
+ ],
+ "terrain": true,
+ "roll_level": 100.0,
+ "stumble_coef": 3.0,
+ "walk_level": true,
+ "rear_lift": 8.0,
+ "rear_target": 0.03
+}
