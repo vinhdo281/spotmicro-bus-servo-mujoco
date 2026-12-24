@@ -62,6 +62,8 @@ parser.add_argument("--terrain_init_level", type=int, default=2, help="walk --te
 parser.add_argument("--roll_level", type=float, default=None, help="walk: extra penalty weight on roll (g_y^2) while upright")
 parser.add_argument("--stumble", type=float, default=None, help="walk: penalty per lower leg hitting an edge sideways")
 parser.add_argument("--walk_level", action="store_true", help="walk: VMC roll-levelling layer after the policy (vmc.WalkLevel; firmware / MuJoCo must apply it too)")
+parser.add_argument("--layers", action="store_true", help="walk: train with sim_panel's layers in the loop (rear lift, shoulder turning, wide stance)")
+parser.add_argument("--tgt_smooth", type=float, default=None, help="walk: penalty on the 2nd difference of the final servo targets")
 parser.add_argument("--rear_lift", type=float, default=None, help="walk: reward weight for the peak-hold swing height (lowest foot + rear feet)")
 parser.add_argument("--rear_target", type=float, default=None, help="walk: swing height [m] that earns the full --rear_lift (default 0.03)")
 parser.add_argument("--climb_focus", action="store_true", help="walk --terrain: more climbing-steps and block tiles (spot_terrain.climb_terrains)")
@@ -377,6 +379,9 @@ def main() -> None:
         if args_cli.stumble is not None:
             env_cfg.stumble_coef = args_cli.stumble
         env_cfg.walk_level = bool(args_cli.walk_level)
+        env_cfg.layers = bool(args_cli.layers)
+        if args_cli.tgt_smooth is not None:
+            env_cfg.tgt_smooth = args_cli.tgt_smooth
         if args_cli.rear_lift is not None:
             env_cfg.rear_lift = args_cli.rear_lift
         if args_cli.rear_target is not None:
@@ -384,7 +389,7 @@ def main() -> None:
         deploy = {"act_filter": env_cfg.act_filter, "smooth_coef": env_cfg.smooth_coef, "step_gain": env_cfg.step_gain,
                   "step_target": env_cfg.step_target, "facet": list(args_cli.facet) if args_cli.facet else None,
                   "terrain": bool(args_cli.terrain), "roll_level": env_cfg.roll_level, "stumble_coef": env_cfg.stumble_coef,
-                  "walk_level": env_cfg.walk_level, "rear_lift": env_cfg.rear_lift, "rear_target": env_cfg.rear_target}
+                  "walk_level": env_cfg.walk_level, "layers": env_cfg.layers, "tgt_smooth": env_cfg.tgt_smooth, "rear_lift": env_cfg.rear_lift, "rear_target": env_cfg.rear_target}
         print(f"[Train] anti-jitter (walk): {deploy}")
     if args_cli.terrain and args_cli.task == "walk":
         from isaac_rl.spot_terrain import SPOT_TERRAINS_CFG, HeightMapTerrainImporter, climb_terrains

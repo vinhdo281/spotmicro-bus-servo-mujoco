@@ -67,6 +67,7 @@ NAMES = [f"{leg} {j}" for leg in ("FL", "FR", "RL", "RR") for j in ("vai", "hôn
 SHOULDERS, FRONT, REAR = [0, 3, 6, 9], [1, 2, 4, 5], [7, 8, 10, 11]
 WIDE_12 = np.array([v for w in vmc_mod.WIDE_SIGN for v in (w, 0.0, 0.0)])
 TAU_MAX = float(bo.TAU)
+GEOM = {"L1": vmc_mod.L1, "L2": vmc_mod.L2, "HX": vmc_mod.HIP_X, "HZ": vmc_mod.HIP_Z, "FY": vmc_mod.FOOT_Y}      # drawing on the page
 LIMITS = {"stand4": [0, 0, 0, 0, 0, 0], "biped": [-0.08, 0.15, 0.0, 0.0, -0.5, 0.5], "quad": [-0.35, 0.45, -0.2, 0.2, -0.8, 0.8]}
 KEY_CMD = {"biped": (0.12, 0.06, 0.4), "quad": (0.35, 0.25, 0.6)}      # forward, backward, turn while an arrow is held
 DEMO = {"biped": [(3, 0, 0, 0), (5, 0.10, 0, 0), (3, 0, 0, 0), (4, 0, 0, 0.3), (3, 0, 0, 0), (4, 0, 0, -0.3), (3, 0, 0, 0), (4, -0.06, 0, 0)],
@@ -153,7 +154,7 @@ class QuadWalk:
             self.act_filter = float(dep.get("act_filter", 1.0))
             self.walk_level = bool(dep.get("walk_level", False))    # trained with the roll-levelling layer (vmc.WalkLevel)
         self.wide_on = self.kick_on = True      # wide stance, stall kick (vmc.py); same switches as the firmware
-        self.lift_on = self.lock_on = False     # rear foot lift (vmc.RearLift), shoulders locked while turning too
+        self.lift_on = self.turn_on = self.feel_on = False  # rear foot lift, shoulder turning, servo-feedback footing (vmc.py)
         self.reset()
 
     def reset(self):
@@ -165,10 +166,10 @@ class QuadWalk:
         self.vmc_ctl = vmc_mod.StandVmc()
         self.wl = vmc_mod.WalkLevel()
         self.wide, self.watch, self.kick = 0.0, vmc_mod.FeetWatch(), vmc_mod.StallKick()
-        self.lift = vmc_mod.RearLift()
+        self.lift, self.turn = vmc_mod.RearLift(), vmc_mod.TurnShoulder()
 
     def target(self, d, user: np.ndarray, noise: float, rng, expert: bool = True,
-               tgt_now: np.ndarray | None = None, use_vmc: bool = False) -> np.ndarray:
+               tgt_now: np.ndarray | None = None, use_vmc: bool = False, tgt_act: np.ndarray | None = None) -> np.ndarray:
         """Joint targets for this 20 ms step. With use_vmc, standing still is handed to the VMC posture controller
         (vmc.py) after ENTER_STILL_S quiet seconds, and handed back to the policy on any command or a hard hit."""
         lv, torch = self.lv, self.torch
@@ -223,8 +224,11 @@ class QuadWalk:
             self.vmc_on = True
             self.vmc_ctl.start(tgt_now, g)      # the feet stay where the servos are commanded now
         if self.vmc_on:
+            if self.feel_on and tgt_act is not None:            # servo feedback: all four feet on the ground
+                self.vmc_ctl.feel(tgt_act - wide, obs[9:21], STEP)
             raw = self.vmc_ctl.step(g, w_gyro, STEP)
             self.lift.reset()
+            self.turn.reset()
             self.last = np.clip(raw / self.act_scale, -1.0, 1.0).astype(np.float32)
             self.expert_on = False
             self.cmd_eff = cmd_eff
@@ -241,14 +245,16 @@ class QuadWalk:
         self.last = act.astype(np.float32)
         blend = float(np.clip((0.80 + obs[2]) / 0.35, 0.0, 1.0))
         raw = act * (self.act_scale + blend * (self.rec_scale - self.act_scale))
-        if obs[2] < -0.75 and (self.lock_on or (abs(cmd[1]) < 0.02 and abs(cmd[2]) < 0.02)):
+        if obs[2] < -0.75 and abs(cmd[1]) < 0.02 and abs(cmd[2]) < 0.02:
             raw[SHOULDERS] = 0.0
         if self.walk_level:                     # body level in roll while walking, same law as in training
             raw = vmc_mod.walk_level_targets(raw, self.wl.step(g, obs[2] < -0.85 and expert and not self.expert_on, STEP))
         if self.expert_on or not expert or obs[2] > -0.85:
             self.lift.reset()
+            self.turn.reset()
         else:
             raw = self.lift.step(raw, self.lift_on and cmd[0] > vmc_mod.LIFT_VX, STEP)
+            raw = self.turn.step(raw, float(cmd[2]), float(w_gyro[2]), self.turn_on, STEP)
         self.cmd_eff = cmd_eff
         quiet = (standing and not self.expert_on and obs[2] < -0.9 and tilt < vmc_mod.ENTER_TILT
                  and rate < vmc_mod.ENTER_RATE)
@@ -287,11 +293,15 @@ class Panel:
                   "fall_rule": "firmware",  # 2-leg fall test: firmware (tilt / roll only, as the robot) or sim (+ height)
                   "vmc": True,              # 4-leg standing still -> VMC posture control (vmc.py), like the firmware
                   "rear_lift": True,        # rear feet higher and longer steps while walking forward (vmc.RearLift; not in the firmware)
-                  "lock_sh": True,          # shoulders locked while turning too, no sideways walking (not in the firmware)
+                  "turn_sh": True,          # turning with the full shoulder swing (vmc.TurnShoulder; not in the firmware)
+                  "feel": True,             # standing: servo feedback puts all four feet down (StandVmc.feel; not in the firmware)
                   "slope_p": 0.0, "slope_r": 0.0}   # floor slope [deg]: + = uphill ahead (+x) / left side (+y) higher
         # the model is cached and shared by every Panel in a process: remember the floor's own pose only once
         self.floor_quat0 = _FLOOR_QUAT0.setdefault(id(self.m), self.m.geom_quat[self.floor].copy())
         self.falls, self.rec_from, self.rec_last = 0, None, None
+        self.s4, self.s4_on = vmc_mod.StandVmc(), False         # posture control of the 4-leg stand mode
+        self.lie_k, self.lie_dir = 0.0, 0                       # lying down: 0 standing .. 1 on the belly; direction
+        self.load = np.full(4, 0.25)                            # load share of each foot as the servos feel it
         self.catch_t = None             # >= 0: just fell from 2 legs, front legs catch before the keyframes (firmware)
         self.mode, self.prog, self.paused = "stand4", "manual", False
         self.slider = np.zeros(3)
@@ -409,7 +419,7 @@ class Panel:
 
     # ---------- modes ----------
     def enter_stand4(self, after: str | None = None):
-        self.mode, self.after, self.catch_t = "stand4", after, None
+        self.mode, self.after, self.catch_t, self.s4_on = "stand4", after, None, False
         self.sim.slope_est = biped_ref.SlopeEstimator()
         self.ramp_from, self.ramp_t = self.sim.tgt.copy(), 0.0
 
@@ -429,6 +439,25 @@ class Panel:
         return self.mode in ("biped", "sit") and self.sim.t > biped_ref.T_SIT
 
     def request_mode(self, mode: str):
+        if self.mode == "lie" and mode in ("stand4", "quad", "biped"):
+            self.lie_dir, self.after = -1, mode         # get up first
+            self.note("Từ tư thế nằm: đẩy thân lên rồi " + {"stand4": "đứng 4 chân", "quad": "đi 4 chân", "biped": "đứng 2 chân"}[mode])
+            return
+        if mode == "lie":
+            self.slider, self.prog = np.zeros(3), "manual"      # it must not walk off when it gets up again
+            if self.mode == "lie":
+                self.lie_dir = 1
+            elif self.on_two_legs():
+                if self.mode == "sit":
+                    self.after = mode
+                else:
+                    self.enter_sit(after=mode)
+            elif self.four_legs_ok():
+                self.enter_stand4(after="lie")
+                self.note("Nằm xuống: đứng vững 4 chân → co chân, hạ bụng xuống đất")
+            else:
+                self.note("Robot chưa đứng vững 4 chân, chưa nằm xuống được")
+            return
         if mode in ("stand4", "quad") and self.on_two_legs():
             # like the firmware: leaving 2 legs = sitHind (biped_ref.SIT_*); a fall goes to the self-recovery
             if self.mode == "sit":
@@ -553,15 +582,9 @@ class Panel:
             self.do_reset(then="quad")      # compare policies from the same start
 
     # ---------- commands ----------
-    def limits(self) -> list:
-        lim = list(LIMITS[self.family()])
-        if self.k["lock_sh"]:
-            lim[2] = lim[3] = 0.0               # sideways steps need the shoulders
-        return lim
-
     def user_cmd(self) -> np.ndarray:
         fam = self.family()
-        lim = self.limits()
+        lim = LIMITS[fam]
         if self.prog == "demo" and fam in DEMO:
             sched = DEMO[fam]
             ready = fam == "quad" or (self.mode == "biped" and self.sim.t > biped_ref.T_UP + 0.3)
@@ -672,6 +695,23 @@ class Panel:
             k = k * k * (3 - 2 * k)
             q0 = biped_ref.ref_state(0.0)[0].astype(np.float64)
             raw = self.ramp_from + (q0 - self.ramp_from) * k
+            # ramp done and nothing to follow: keep the body level and all four feet on the ground, as in the walking mode
+            level = self.k["vmc"] and self.after is None and self.ramp_t > biped_ref.SIT_RAMP_S + 0.3
+            if level:
+                nz = self.k["noise"]
+                g = -self.mat()[6:9] + self.rng.uniform(-0.02, 0.02, 3) * nz
+                w = d.qvel[3:6] + self.rng.uniform(-0.03, 0.03, 3) * nz
+                if not self.s4_on:
+                    self.s4_on = True
+                    self.s4.start(s.tgt, g)
+                if math.hypot(g[0], g[1]) < vmc_mod.EXIT_TILT:
+                    if self.k["feel"]:
+                        self.s4.feel(s.lag[0], d.qpos[7:19] + self.rng.uniform(-0.01, 0.01, 12) * nz, STEP)
+                    raw = self.s4.step(g, w, STEP)
+                else:
+                    raw = s.tgt.copy()
+            else:
+                self.s4_on = False
             tgt = np.clip(np.clip(raw, s.tgt - bo.VMAX * STEP, s.tgt + bo.VMAX * STEP), bo.LO, bo.HI)
             self.servo_steps(tgt)
             if s.slope_ff and self.ramp_t > 1.0:        # standing still on 4 legs: measure the ground slope
@@ -695,11 +735,22 @@ class Panel:
                 elif after == "quad" and self.quad is not None:
                     self.quad.reset()
                     self.mode = "quad"
+                elif after == "lie":
+                    self.mode, self.lie_k, self.lie_dir = "lie", 0.0, 1
+        elif self.mode == "lie":
+            self.lie_k = float(np.clip(self.lie_k + self.lie_dir * STEP / vmc_mod.LIE_T, 0.0, 1.0))
+            raw = vmc_mod.lie_targets(self.lie_k)
+            self.servo_steps(np.clip(np.clip(raw, s.tgt - bo.VMAX * STEP, s.tgt + bo.VMAX * STEP), bo.LO, bo.HI))
+            if self.mat()[8] < 0.5 and self.k["on_fall"] == "recover" and self.quad is not None:
+                self.start_recover("đang nằm")
+            elif self.lie_dir < 0 and self.lie_k <= 0.0:
+                after = self.after or "stand4"
+                self.enter_stand4(after=after if after != "stand4" else None)
         elif self.mode == "quad":
             catching = self._catching()
-            self.quad.lift_on, self.quad.lock_on = bool(self.k["rear_lift"]), bool(self.k["lock_sh"])
+            self.quad.lift_on, self.quad.turn_on, self.quad.feel_on = (bool(self.k[n]) for n in ("rear_lift", "turn_sh", "feel"))
             raw = self.quad.target(d, cmd, self.k["noise"], self.rng, expert=not catching, tgt_now=s.tgt.copy(),
-                                   use_vmc=bool(self.k["vmc"]) and not catching)
+                                   use_vmc=bool(self.k["vmc"]) and not catching, tgt_act=s.lag[0].copy())
             if catching:            # firmware tick(): front legs to the standing pose, rear legs hold, obs 'last' matches
                 q = self.quad
                 raw = raw.copy()
@@ -738,6 +789,10 @@ class Panel:
                 self.note("Đã đặt chân trước xuống, về tư thế 4 chân")
         if self.push_left > 0:
             self.push_left -= 1
+        q = d.qpos[7:19]                        # load share of each foot from the servo angle errors (page display)
+        f = np.array([max(vmc_mod.leg_load(s.tgt[3 * i + 1], s.tgt[3 * i + 2], q[3 * i + 1], q[3 * i + 2]), 0.0) for i in range(4)])
+        if f.sum() > 1e-3:
+            self.load += STEP / (0.1 + STEP) * (f / f.sum() - self.load)
         self.t += STEP
 
     def _fw_ok(self, ok_sim: bool) -> bool:
@@ -812,6 +867,8 @@ class Panel:
             return "NGÃ"
         if self.mode == "stand4":
             return "Chuyển về tư thế 4 chân" if self.ramp_t < 1.0 else ("Đứng 4 chân" + (" (chờ đứng dậy)" if self.after == "biped" else ""))
+        if self.mode == "lie":
+            return "Đang nằm nghỉ" if self.lie_k >= 1.0 else ("Đang nằm xuống" if self.lie_dir > 0 else "Đang đứng dậy từ tư thế nằm")
         if self.mode == "quad":
             if self.catch_t is not None:
                 return "Ngã từ 2 chân: duỗi chân trước đỡ thân (firmware)"
@@ -833,6 +890,24 @@ class Panel:
             return f"Đứng dậy ({s.t:.1f}/{biped_ref.T_UP:.1f} s)"
         return "Đi 2 chân" if s.gait != 0.0 else "Đứng 2 chân"
 
+    def progress(self):
+        """0..1 through a change of posture (progress bar on the page), None when there is none."""
+        s = self.sim
+        if self.mode == "lie" and (self.lie_dir < 0 or self.lie_k < 1.0):
+            return round(self.lie_k if self.lie_dir > 0 else 1.0 - self.lie_k, 2)
+        if self.mode == "stand4" and self.ramp_t < 1.2:
+            return round(self.ramp_t / 1.2, 2)
+        if self.mode == "biped" and s.t < biped_ref.T_UP:
+            return round(s.t / biped_ref.T_UP, 2)
+        if self.mode == "sit":
+            return round(1.0 - s.t / biped_ref.T_UP, 2) if s.t_rate < 0 else 0.0
+        return None
+
+    def warp_now(self) -> float:
+        if self.mode == "stand4" and self.s4_on:
+            return self.s4.warp
+        return self.quad.vmc_ctl.warp if self.mode == "quad" and self.quad.vmc_on else 0.0
+
     def moving_now(self) -> bool:
         """Intended motion (gait, stand-up, ramps, recovery) plus 1.5 s to settle: the shaking monitor then only counts
         oscillation above 9 Hz; standing still it counts everything above 1.5 Hz."""
@@ -843,6 +918,8 @@ class Panel:
             mv = bool(np.abs(self.quad.cmd).max() > 0.02 or self.quad.expert_on)
         elif self.mode == "sit":
             mv = True
+        elif self.mode == "lie":
+            mv = 0.0 < self.lie_k < 1.0
         else:
             mv = self.ramp_t < 1.3
         if mv or self.fallen or self.push_left > 0:
@@ -860,6 +937,8 @@ class Panel:
         self.ms_hi += a * ((y_hi ** 2).mean(0) - self.ms_hi)
         self.ms_t += a * ((y_t ** 2).mean(0) - self.ms_t)
         moving = self.moving_now()
+        if moving:                      # an intended motion must not count as shaking once the robot stands / lies still
+            self.ms_lo[:] = self.ms_hi
         jit = np.degrees(np.sqrt(self.ms_hi if moving else self.ms_lo))
         tjit = np.sqrt(self.ms_t)
         pk = np.abs(tau_sub).max(0)
@@ -885,7 +964,8 @@ class Panel:
         snap = {
             "t": round(self.t, 2), "mode": self.mode, "family": self.family(), "state": self.state_text(), "paused": self.paused,
             "prog": self.prog, "fallen": self.fallen, "cmd": self.cmd_now.tolist(), "cmd_eff": cmd_eff, "body": body,
-            "contacts": contacts, "moving": moving, "limits": self.limits(),
+            "contacts": contacts, "load": self.load.round(3).tolist(), "warp_mm": round(1000 * self.warp_now(), 1), "moving": moving, "limits": LIMITS[self.family()],
+            "slider": self.slider.tolist(), "after": self.after, "progress": self.progress(),
             "joints": {"tgt": np.degrees(tgt).round(2).tolist(), "q": np.degrees(q).round(2).tolist(),
                        "qd": np.degrees(d.qvel[6:18]).round(1).tolist(), "tau": tau.round(3).tolist(),
                        "tau_pk": self.pk_hold.round(3).tolist(), "jit": jit.round(3).tolist(), "tjit": tjit.round(3).tolist()},
@@ -898,7 +978,7 @@ class Panel:
                      "quad_err": self.quad_err, "quad_path": os.path.abspath(os.path.join(HERE, self.quad.name)) if self.quad else "",
                      "quad_filter": self.quad.act_filter if self.quad else 1.0,
                      "mass": round(self.mass, 3), "tau_max": TAU_MAX, "torsion": TORSION[0],
-                     "lag_n": s.lag_n, "level": s.level, "names": NAMES, "act_filter": s.act_filter, "front_res": s.front_res},
+                     "lag_n": s.lag_n, "level": s.level, "names": NAMES, "geom": GEOM, "act_filter": s.act_filter, "front_res": s.front_res},
         }
         self.seq += 1
         sample = [self.seq, round(self.t, 2), round(pitch, 2), round(roll, 2), round(float(d.qpos[2]), 4), round(body["vfwd"], 3),
@@ -985,6 +1065,8 @@ class Panel:
                 else:
                     with self.lock:
                         self.snap["paused"] = True
+                if not v.is_running():          # window closed during this step: drawing into it crashed the process
+                    break
                 self.draw_push(v)
                 v.cam.lookat[:] = [self.d.qpos[0], self.d.qpos[1], self.d.qpos[2]]
                 v.sync()
@@ -1008,7 +1090,8 @@ def make_handler(panel: Panel):
         def do_GET(self):
             u = urlparse(self.path)
             if u.path == "/":
-                self._send(200, PAGE, "text/html; charset=utf-8")
+                with open(PAGE_FILE, "rb") as f:
+                    self._send(200, f.read(), "text/html; charset=utf-8")
             elif u.path == "/api/state":
                 since = int(parse_qs(u.query).get("since", ["-1"])[0])
                 with panel.lock:
@@ -1033,263 +1116,7 @@ def make_handler(panel: Panel):
     return H
 
 
-PAGE = r"""<!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SpotMicro - bảng điều khiển mô phỏng</title>
-<style>
-:root{--bg:#0f141b;--panel:#161d27;--line:#273142;--text:#dce3ec;--mute:#8b97a8;--acc:#4fa3ff;--ok:#3ecf8e;--warn:#f2c14e;--bad:#ff6b6b}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 "Segoe UI",system-ui,sans-serif}
-header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:#121922;position:sticky;top:0;z-index:5}
-header h1{font-size:16px;margin:0 8px 0 0;font-weight:600}
-.badge{padding:3px 9px;border-radius:999px;background:#202a38;font-size:13px;white-space:nowrap}
-.badge.ok{background:#173c2c;color:var(--ok)}.badge.warn{background:#3d3216;color:var(--warn)}.badge.bad{background:#451c1f;color:var(--bad)}
-main{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:14px;padding:14px 16px}
-@media (max-width:900px){main{grid-template-columns:1fr}}
-section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px}
-h2{font-size:14px;margin:0 0 10px;color:#b9c6d8;font-weight:600;letter-spacing:.2px}
-.btns{display:flex;flex-wrap:wrap;gap:6px}
-button{background:#223047;color:var(--text);border:1px solid #31425d;border-radius:7px;padding:6px 10px;font:inherit;cursor:pointer}
-button:hover{border-color:var(--acc)}button.on{background:#1f4f86;border-color:var(--acc)}button.red{background:#4a1f25;border-color:#7a2d36}
-.row{display:grid;grid-template-columns:118px 1fr 62px;gap:8px;align-items:center;margin:6px 0}
-.row label{color:var(--mute);font-size:13px}.row output{text-align:right;font-variant-numeric:tabular-nums}
-input[type=range]{width:100%}select{width:100%;background:#1b2431;color:var(--text);border:1px solid #31425d;border-radius:6px;padding:5px}
-.hint{color:var(--mute);font-size:12px;margin-top:6px}
-.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-@media (max-width:600px){.grid4{grid-template-columns:repeat(2,1fr)}}
-.stat{background:#1b2431;border-radius:8px;padding:7px 9px}.stat .k{color:var(--mute);font-size:12px}.stat .v{font-size:17px;font-variant-numeric:tabular-nums}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-th,td{padding:4px 6px;text-align:right;border-bottom:1px solid #222c3a;font-size:13px}th{color:var(--mute);font-weight:500}
-td:first-child,th:first-child{text-align:left}tr.sel{background:#1d2a3d}tr{cursor:pointer}
-.bar{position:relative;height:9px;background:#222c3a;border-radius:5px;min-width:70px}.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
-.dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#2a3445;margin-right:4px;vertical-align:-1px}.dot.on{background:var(--ok)}
-canvas{width:100%;height:190px;display:block;background:#121922;border-radius:8px}
-.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--mute);margin:6px 0 2px}.legend span::before{content:"";display:inline-block;width:12px;height:3px;margin-right:5px;vertical-align:3px;background:var(--c)}
-.wrap{overflow-x:auto}
-details summary{cursor:pointer;color:#b9c6d8}ul{margin:6px 0 0 18px;padding:0}li{margin:3px 0;color:#c3ccd8}
-#msg{color:var(--warn)}
-</style></head><body>
-<header><h1>SpotMicro · mô phỏng MuJoCo</h1>
-<span class="badge" id="b_mode">-</span><span class="badge" id="b_state">-</span><span class="badge" id="b_jit">-</span>
-<span class="badge" id="b_t">t = 0</span><span id="msg"></span>
-<span style="flex:1"></span>
-<button id="pause">⏸ Tạm dừng</button>
-<select id="speed" style="width:auto"><option value="1">Tốc độ x1</option><option value="0.5">x0.5</option><option value="0.25">x0.25 (chậm)</option></select>
-</header>
-<main>
-<div>
-<section><h2>Chế độ</h2>
-<div class="btns">
-<button data-mode="stand4">Đứng 4 chân</button>
-<button data-mode="quad">Đi 4 chân</button>
-<button data-mode="biped">2 chân: chuẩn bị → đứng dậy → đi</button>
-<button data-mode="sit">Ngồi xuống (như firmware)</button>
-</div>
-<div class="hint">Từ 2 chân về 4 chân, giống firmware: dừng bước, đứng êm 1 s, hạ người với policy vẫn bật, duỗi chân trước đỡ rồi về 4 chân (3–5 s). Nếu ngã hoặc ngồi bệt thì tự đứng dậy bằng policy 4 chân.</div>
-<div class="btns" style="margin-top:8px">
-<button id="reset" class="red">Đặt lại 4 chân</button>
-<button data-mode="flip90">Lật nghiêng 90°</button>
-<button data-mode="flip180">Lật ngửa 180°</button>
-</div>
-<div class="row" style="grid-template-columns:118px 1fr"><label>Policy 2 chân</label><select id="ckpt"></select></div>
-<div class="row" style="grid-template-columns:118px 1fr"><label>Policy 4 chân</label><select id="qckpt"></select></div>
-<div class="hint" id="pinfo"></div>
-</section>
-
-<section><h2>Lệnh di chuyển</h2>
-<div class="btns"><button id="p_manual" class="on">Thủ công</button><button id="p_demo">Demo tự động</button></div>
-<div class="row"><label>Tiến/lùi vx</label><input type="range" id="vx" min="-0.08" max="0.15" step="0.01" value="0"><output id="o_vx">0</output></div>
-<div class="row"><label>Xoay wz</label><input type="range" id="wz" min="-0.5" max="0.5" step="0.05" value="0"><output id="o_wz">0</output></div>
-<div class="row" id="vyrow"><label>Đi ngang vy</label><input type="range" id="vy" min="-0.2" max="0.2" step="0.01" value="0"><output id="o_vy">0</output></div>
-<div class="btns"><button id="c_f">▲ Tiến</button><button id="c_b">▼ Lùi</button><button id="c_l">◀ Xoay trái</button><button id="c_r">▶ Xoay phải</button><button id="c_s">■ Dừng</button></div>
-<div class="row" style="grid-template-columns:auto 1fr;margin-top:8px"><input type="checkbox" id="rear_lift" checked><label for="rear_lift">Nhấc cao chân sau khi đi 4 chân tới trước (bước dài hơn, qua được bậc 2 cm)</label></div>
-<div class="row" style="grid-template-columns:auto 1fr"><input type="checkbox" id="lock_sh" checked><label for="lock_sh">Khóa servo vai khi đi và xoay (tắt ô này mới đi ngang được)</label></div>
-<div class="hint">Hai ô trên chưa có trong firmware. Lúc tự đứng dậy sau khi ngã, vai vẫn được dùng.</div>
-<div class="hint">Giữ phím mũi tên khi đang chọn trang này hoặc cửa sổ MuJoCo. Phím cách = dừng, P = tạm dừng. 2 chân chỉ nhận lệnh sau khi đứng xong.</div>
-</section>
-
-<section><h2>Lực đẩy</h2>
-<div class="row"><label>Lực</label><input type="range" id="push_N" min="0.5" max="20" step="0.5" value="2"><output id="o_push_N">2 N</output></div>
-<div class="row"><label>Thời gian</label><input type="range" id="push_ms" min="20" max="400" step="20" value="100"><output id="o_push_ms">100 ms</output></div>
-<div class="hint" id="impulse"></div>
-<div class="btns" style="margin-top:6px"><button data-push="fwd">Đẩy từ sau ▲</button><button data-push="back">Đẩy từ trước ▼</button><button data-push="left">Đẩy sang trái ◀</button><button data-push="right">Đẩy sang phải ▶</button></div>
-<div class="row" style="grid-template-columns:auto 1fr"><input type="checkbox" id="autopush"><label for="autopush">Đẩy ngẫu nhiên mỗi 3–6 s (hướng bất kỳ, lực và thời gian như trên)</label></div>
-<div class="row"><label>Nhiễu lực liên tục</label><input type="range" id="fnoise" min="0" max="2" step="0.1" value="0"><output id="o_fnoise">0 N</output></div>
-<div class="hint">Lực ngang ngẫu nhiên đổi chậm (như gió giật, tương quan 0,3 s). 0,4 N ≈ mức cú đá lúc train; 1 N đã rất mạnh với robot 2 kg.</div>
-</section>
-
-<section id="mapsec" style="display:none"><h2>Bản đồ địa hình</h2>
-<div class="hint">Robot xuất phát ở gốc toạ độ, mặt hướng +x (tiến). 5 làn cho 4 chân, mỗi làn một loại địa hình; đi thẳng dọc làn thì gặp 3 ô khó dần (dễ → vừa → khó = cấp 9 lúc train). Làn thứ 6 dốc thoải 3° để thử đứng dậy, đi và ngồi xuống bằng 2 chân. y dương = bên trái robot lúc xuất phát; tên ô hiện trong cửa sổ 3D.</div>
-<div class="row" style="grid-template-columns:118px 1fr;margin-top:8px"><label>Đặt robot ở</label><select id="spot"></select></div>
-<div class="btns"><button id="spot_go">Đặt lại đúng chỗ này</button></div>
-<div class="hint">Nút "Đặt lại 4 chân" và nút lật cũng đưa robot về chỗ đang chọn.</div>
-<div id="maplanes" style="margin-top:6px"></div>
-<div class="hint" id="maphere" style="margin-top:6px"></div>
-</section>
-
-<section><h2>Đứng trên dốc (VMC)</h2>
-<div class="row" style="grid-template-columns:auto 1fr"><input type="checkbox" id="vmc" checked><label for="vmc">VMC khi đứng yên 4 chân: giữ thân phẳng (roll, pitch) bằng cách nâng/hạ từng chân như lò xo + giảm chấn ảo</label></div>
-<div class="row"><label>Dốc dọc</label><input type="range" id="slope_p" min="-12" max="12" step="1" value="0"><output id="o_slope_p">0°</output></div>
-<div class="row"><label>Dốc ngang</label><input type="range" id="slope_r" min="-12" max="12" step="1" value="0"><output id="o_slope_r">0°</output></div>
-<div class="hint">VMC nhận quyền sau 0,8 s đứng yên (lệnh 0), chân giữ nguyên chỗ, chỉ đổi độ dài; nghiêng quá ~15° hoặc bị đánh mạnh thì trả lại policy để bước. Dốc: nghiêng sàn quanh gốc toạ độ, dốc dọc dương = lên dốc phía +x, dốc ngang dương = bên trái cao. Tắt ô VMC để so với policy đứng một mình.</div>
-</section>
-
-<section><h2>Nhiễu và thông số</h2>
-<div class="row"><label>Nhiễu cảm biến</label><input type="range" id="noise" min="0" max="3" step="0.1" value="0"><output id="o_noise">x0</output></div>
-<div class="row"><label>Đá vận tốc (train)</label><input type="range" id="kick" min="0" max="3" step="0.1" value="0"><output id="o_kick">x0</output></div>
-<div class="row"><label>Trễ bus servo</label><input type="range" id="lag_ms" min="2" max="60" step="2" value="24"><output id="o_lag_ms">24 ms</output></div>
-<div class="row"><label>Ma sát sàn</label><input type="range" id="friction" min="0.3" max="1.5" step="0.05" value="1"><output id="o_friction">x1</output></div>
-<div class="row"><label>Ngẫu nhiên hoá</label><input type="range" id="rand" min="0" max="2" step="0.1" value="0"><output id="o_rand">x0</output></div>
-<div class="btns"><button id="apply_rand">Áp dụng ngẫu nhiên hoá và đặt lại</button></div>
-<div class="row" style="grid-template-columns:118px 1fr"><label>Khi robot ngã</label><select id="on_fall"><option value="recover">Tự đứng dậy (như robot thật)</option><option value="reset">Đặt lại tư thế 4 chân</option><option value="none">Nằm yên</option></select></div>
-<div class="row" style="grid-template-columns:118px 1fr"><label>Phát hiện ngã 2 chân</label><select id="fall_rule"><option value="firmware">Như firmware (chỉ góc chúi / nghiêng)</option><option value="sim">Như bài đánh giá (thêm chiều cao, thân chạm đất)</option></select></div>
-<div class="hint">Tự đứng dậy: ngã ở bất kỳ chế độ nào thì policy 4 chân và keyframe đưa robot dậy từ đúng tư thế đang nằm, rồi đứng 4 chân. Ngã từ 2 chân mà đang chúi về trước thì chân trước duỗi ra đỡ trước (như firmware), tránh bị keyframe hất lật ngửa. Firmware coi là ngã khi góc chúi lệch bảng quá 0,5 rad hoặc nghiêng ngang quá 0,45; robot không đo được chiều cao. Bấm "Đứng 2 chân" để thử lại.</div>
-</section>
-</div>
-
-<div>
-<section><h2>Thân robot</h2>
-<div class="grid4">
-<div class="stat"><div class="k">Nghiêng trước/sau (pitch)</div><div class="v" id="s_pitch">-</div></div>
-<div class="stat"><div class="k">Nghiêng ngang (roll)</div><div class="v" id="s_roll">-</div></div>
-<div class="stat"><div class="k">Hướng (yaw)</div><div class="v" id="s_yaw">-</div></div>
-<div class="stat"><div class="k">Chiều cao thân</div><div class="v" id="s_z">-</div></div>
-<div class="stat"><div class="k">Vận tốc tiến (lệnh)</div><div class="v" id="s_v">-</div></div>
-<div class="stat"><div class="k">Tốc độ xoay (lệnh)</div><div class="v" id="s_w">-</div></div>
-<div class="stat"><div class="k">Chân chạm đất</div><div class="v" id="s_c">-</div></div>
-<div class="stat"><div class="k">Lực đẩy đang đặt</div><div class="v" id="s_push">-</div></div>
-<div class="stat"><div class="k">Số lần ngã</div><div class="v" id="s_falls">0</div></div>
-<div class="stat"><div class="k">Tự đứng dậy</div><div class="v" id="s_rec">-</div></div>
-</div></section>
-
-<section><h2>Servo (bấm một dòng để xem đồ thị góc)</h2>
-<div class="wrap"><table id="tab"><thead><tr><th>Khớp</th><th>Lệnh °</th><th>Thực °</th><th>Lệch °</th><th>Tốc độ °/s</th><th>Lực N·m</th><th>Tải</th><th>Đỉnh N·m</th><th>Rung °</th><th>Rung lực</th></tr></thead><tbody></tbody></table></div>
-</section>
-
-<section><h2>Lực servo theo thời gian (N·m)</h2>
-<div class="btns"><button data-grp="rear" class="on">Chân sau</button><button data-grp="front">Chân trước</button><button data-grp="sh">Vai</button></div>
-<div class="legend" id="lg_tau"></div><canvas id="c_tau"></canvas></section>
-
-<section><h2 id="h_ang">Góc khớp (lệnh nét đứt, thực nét liền)</h2>
-<canvas id="c_ang"></canvas></section>
-
-<section><h2>Thân: pitch / roll (°) và vận tốc tiến</h2>
-<div class="legend"><span style="--c:#4fa3ff">pitch</span><span style="--c:#f2c14e">roll</span><span style="--c:#3ecf8e">vận tốc tiến x100</span><span style="--c:#8b97a8">lệnh vx x100</span></div>
-<canvas id="c_body"></canvas></section>
-
-<section><details><summary>Giải thích các đại lượng</summary><ul>
-<li><b>Lệnh / Thực:</b> góc servo được ra lệnh (sau bộ lọc, giới hạn tốc độ) và góc đo được. <b>Lệch</b> lớn kéo dài là servo không theo kịp (thiếu lực hoặc bị cản).</li>
-<li><b>Lực N·m:</b> mô-men servo trung bình trong 20 ms. Giới hạn 1,96 N·m (20 kg·cm). <b>Tải</b> là phần trăm giới hạn: vàng trên 60 %, đỏ trên 80 % (servo nóng, dễ trượt bánh răng nếu kéo dài). <b>Đỉnh</b> là lớn nhất trong khoảng 1 s gần đây (đo ở 500 Hz).</li>
-<li><b>Rung °:</b> biên độ RMS phần dao động nhanh của khớp. Khi đứng yên tính mọi dao động trên 1,5 Hz; khi đi/đứng dậy chỉ tính trên 9 Hz để bỏ qua nhịp bước 2,6 Hz. Xanh dưới 0,2°, vàng 0,2–0,5°, đỏ trên 0,5°.</li>
-<li><b>Rung lực:</b> dao động trên 9 Hz của mô-men (N·m RMS): servo kêu và nóng dù khớp gần như đứng yên. Xanh dưới 0,1, đỏ trên 0,25.</li>
-<li><b>Lực đẩy:</b> lực ngang đặt vào tâm thân trong thời gian chọn. Xung lượng = lực × thời gian; Δv ≈ xung lượng / khối lượng robot.</li>
-<li><b>Nhiễu cảm biến x1</b> = mức nhiễu lúc train (trọng lực ±0,02, gyro ±0,03 rad/s, góc khớp ±0,01 rad, tốc độ khớp ±0,02). <b>Đá vận tốc x1</b> = cú đá ngẫu nhiên như lúc train (±0,06 m/s và ±0,2 rad/s mỗi 5–9 s, chỉ chế độ 2 chân).</li>
-<li><b>Trễ bus:</b> thời gian từ lệnh tới servo (train ngẫu nhiên 10–40 ms). <b>Ngẫu nhiên hoá x1</b> = khối lượng ±10 %, trọng tâm ±8 mm, ma sát ±30 %, kp ±12 %, kd ±15 %, lực tối đa ±6 % (áp dụng khi đặt lại).</li>
-</ul></details></section>
-</div>
-</main>
-<script>
-const $=id=>document.getElementById(id);
-const COLORS=["#4fa3ff","#f2c14e","#3ecf8e","#ff6b6b","#c08cff","#5fd3e0"];
-const GROUPS={rear:[7,8,10,11],front:[1,2,4,5],sh:[0,3,6,9]};
-let seq=-1,H=[],S=null,sel=8,grp="rear",built=false,dragging=null;
-async function post(o){try{await fetch("/api/do",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)})}catch(e){}}
-document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>post({op:"mode",mode:b.dataset.mode}));
-$("reset").onclick=()=>post({op:"reset"});
-$("pause").onclick=()=>post({op:"pause"});
-function goSpot(){preset(0,0);post({op:"spot",name:$("spot").value})}
-$("spot").onchange=e=>{goSpot();e.target.blur()};$("spot_go").onclick=goSpot;
-$("speed").onchange=e=>post({op:"set",key:"speed",value:+e.target.value});
-$("p_manual").onclick=()=>post({op:"program",name:"manual"});
-$("p_demo").onclick=()=>post({op:"program",name:"demo"});
-document.querySelectorAll("[data-push]").forEach(b=>b.onclick=()=>post({op:"push",dir:b.dataset.push,N:+$("push_N").value,ms:+$("push_ms").value}));
-document.querySelectorAll("[data-grp]").forEach(b=>b.onclick=()=>{grp=b.dataset.grp;document.querySelectorAll("[data-grp]").forEach(x=>x.classList.toggle("on",x===b))});
-function sendSlider(){post({op:"slider",vx:+$("vx").value,vy:+$("vy").value,wz:+$("wz").value});fmtCmd()}
-function fmtCmd(){$("o_vx").textContent=(+$("vx").value).toFixed(2);$("o_wz").textContent=(+$("wz").value).toFixed(2);$("o_vy").textContent=(+$("vy").value).toFixed(2)}
-["vx","wz","vy"].forEach(id=>{$(id).oninput=sendSlider;$(id).onpointerdown=()=>dragging=id;$(id).onpointerup=()=>dragging=null});
-function preset(vx,wz){const L=S?S.limits:[-0.08,0.15,0,0,-0.5,0.5];$("vx").value=vx>0?Math.min(vx,L[1]):Math.max(vx,L[0]);$("wz").value=wz;$("vy").value=0;sendSlider()}
-$("c_f").onclick=()=>preset(S&&S.family==="quad"?0.3:0.10,0);$("c_b").onclick=()=>preset(S&&S.family==="quad"?-0.2:-0.06,0);
-$("c_l").onclick=()=>preset(0,S&&S.family==="quad"?0.6:0.3);$("c_r").onclick=()=>preset(0,S&&S.family==="quad"?-0.6:-0.3);$("c_s").onclick=()=>preset(0,0);
-const KNOB={push_N:v=>v+" N",push_ms:v=>v+" ms",fnoise:v=>v+" N",noise:v=>"x"+v,kick:v=>"x"+v,lag_ms:v=>v+" ms",friction:v=>"x"+v,rand:v=>"x"+v,slope_p:v=>v+"°",slope_r:v=>v+"°"};
-for(const k of ["vmc","rear_lift","lock_sh"])$(k).onchange=e=>{boxT=Date.now();post({op:"set",key:k,value:e.target.checked})};
-for(const k in KNOB){$(k).oninput=e=>{$("o_"+k).textContent=KNOB[k](e.target.value);if(k!=="rand")post({op:"set",key:k,value:+e.target.value});impulse()}}
-$("apply_rand").onclick=()=>{post({op:"set",key:"rand",value:+$("rand").value});setTimeout(()=>post({op:"reset"}),80)};
-$("autopush").onchange=e=>post({op:"set",key:"autopush",value:e.target.checked});
-$("on_fall").onchange=e=>post({op:"set",key:"on_fall",value:e.target.value});
-$("fall_rule").onchange=e=>post({op:"set",key:"fall_rule",value:e.target.value});
-$("ckpt").onchange=e=>post({op:"policy",path:e.target.value});
-$("qckpt").onchange=e=>post({op:"quad_policy",path:e.target.value});
-function impulse(){const m=S?S.info.mass:2;const J=$("push_N").value*$("push_ms").value/1000;const dv=J/m;$("impulse").textContent=`Xung lượng ${J.toFixed(2)} N·s → Δv ≈ ${dv.toFixed(3)} m/s, gấp ${(dv/0.06).toFixed(1)} lần cú đá mạnh nhất lúc train (0,06 m/s); robot ${m.toFixed(2)} kg`}
-const KEYS={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"};const held=new Set();
-document.addEventListener("keydown",e=>{if(e.target.tagName==="SELECT")return;const k=KEYS[e.key];if(k){e.preventDefault();if(!held.has(k)){held.add(k);post({op:"key",key:k,down:true})}}
- else if(e.key===" "){e.preventDefault();preset(0,0)}else if(e.key==="p"||e.key==="P")post({op:"pause"})});
-document.addEventListener("keyup",e=>{const k=KEYS[e.key];if(k){e.preventDefault();held.delete(k);post({op:"key",key:k,down:false})}});
-window.addEventListener("blur",()=>{for(const k of held)post({op:"key",key:k,down:false});held.clear()});
-function fillSel(id,list){const s=$(id);s.innerHTML="";for(const c of list){const o=document.createElement("option");o.value=c.path;o.textContent=c.label;s.appendChild(o)}}
-fetch("/api/ckpts").then(r=>r.json()).then(L=>{fillSel("ckpt",L.biped||[]);fillSel("qckpt",L.quad||[])}).catch(()=>{});
-const normp=p=>(p||"").replace(/\\/g,"/").toLowerCase();
-function syncSel(id,path){const sl=$(id);if(!sl.options.length||document.activeElement===sl||!path)return;for(const o of sl.options){if(normp(o.value).endsWith(normp(path))){sl.value=o.value}}}
-
-function buildTable(names){const tb=document.querySelector("#tab tbody");tb.innerHTML="";names.forEach((n,i)=>{const tr=document.createElement("tr");tr.id="r"+i;
- tr.innerHTML=`<td>${n}</td><td></td><td></td><td></td><td></td><td></td><td><div class="bar"><i></i></div></td><td></td><td></td><td></td>`;tr.onclick=()=>{sel=i};tb.appendChild(tr)});built=true}
-const col=(v,a,b)=>v<a?"var(--ok)":v<b?"var(--warn)":"var(--bad)";
-let mapBuilt=false,boxT=0;
-function renderMap(m){if(!m)return;$("mapsec").style.display="";
- if(!mapBuilt){$("maplanes").innerHTML=m.lanes.slice().sort((a,b)=>b.y-a.y).map(L=>`<div>y = ${L.y>=0?"+":""}${L.y.toFixed(1)} m: ${L.text}</div>`).join("");
-  const g={};for(const [id,grp,text] of m.spots){if(!g[grp]){g[grp]=document.createElement("optgroup");g[grp].label=grp;$("spot").appendChild(g[grp])}
-   const o=document.createElement("option");o.value=id;o.textContent=text;g[grp].appendChild(o)}
-  for(const k of ["slope_p","slope_r"])$(k).parentElement.style.display="none";mapBuilt=true}
- if(document.activeElement!==$("spot"))$("spot").value=m.spot;
- $("maphere").textContent=`Robot ở x = ${m.x.toFixed(1)} m, y = ${m.y>=0?"+":""}${m.y.toFixed(1)} m, mặt đất dưới thân ${m.ground_cm.toFixed(1)} cm — ${m.here}`}
-function render(){if(!S)return;const s=S,J=s.joints,B=s.body;if(!built)buildTable(s.info.names);renderMap(s.map);
- const fam={stand4:"Đứng 4 chân",quad:"Đi 4 chân",biped:"2 chân",sit:"Ngồi xuống"}[s.mode]||s.mode;$("b_mode").textContent="Chế độ: "+fam;
- $("b_state").textContent=s.state;$("b_state").className="badge "+(s.fallen?"bad":"");$("b_t").textContent="t = "+s.t.toFixed(1)+" s"+(s.paused?" · TẠM DỪNG":"");
- let mj=0,mi=0;J.jit.forEach((v,i)=>{if(v>mj){mj=v;mi=i}});const jc=mj<0.2?"ok":mj<0.5?"warn":"bad";
- $("b_jit").className="badge "+jc;$("b_jit").textContent=(mj<0.2?"Không rung":mj<0.5?"Rung nhẹ":"RUNG")+` · lớn nhất ${mj.toFixed(2)}° (${s.info.names[mi]})`;
- $("msg").textContent=s.msg||"";$("pause").textContent=s.paused?"▶ Chạy tiếp":"⏸ Tạm dừng";
- document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("on",b.dataset.mode===s.mode));
- $("p_manual").classList.toggle("on",s.prog==="manual");$("p_demo").classList.toggle("on",s.prog==="demo");
- const L=s.limits;if(dragging!=="vx"){$("vx").min=L[0];$("vx").max=L[1]}if(dragging!=="wz"){$("wz").min=L[4];$("wz").max=L[5]}$("vyrow").style.display=L[3]>0?"":"none";
- $("s_pitch").textContent=B.pitch.toFixed(1)+"°";$("s_roll").textContent=B.roll.toFixed(1)+"°";$("s_yaw").textContent=B.yaw.toFixed(0)+"°";$("s_z").textContent=(B.z*1000).toFixed(0)+" mm";
- $("s_v").textContent=`${B.vfwd.toFixed(3)} (${s.cmd[0].toFixed(2)}) m/s`;$("s_w").textContent=`${B.wz.toFixed(2)} (${s.cmd[2].toFixed(2)}) rad/s`;
- $("s_c").innerHTML=["FL","FR","RL","RR"].map((n,i)=>`<span class="dot ${s.contacts[i]?"on":""}"></span>${n} `).join("");
- $("s_push").textContent=s.push.F>0.5?s.push.F.toFixed(1)+" N":"0";
- $("s_falls").textContent=s.falls.n;$("s_rec").textContent=s.falls.now!==null?"đang dậy… "+s.falls.now.toFixed(1)+" s":(s.falls.last!==null?"lần trước "+s.falls.last.toFixed(1)+" s":"-");
- if(document.activeElement!==$("on_fall"))$("on_fall").value=s.knobs.on_fall;
- if(Date.now()-boxT>600)for(const k of ["vmc","rear_lift","lock_sh"])$(k).checked=s.knobs[k];
- if(document.activeElement!==$("fall_rule"))$("fall_rule").value=s.knobs.fall_rule;
- const tm=s.info.tau_max;
- for(let i=0;i<12;i++){const tr=$("r"+i);if(!tr)continue;const c=tr.children;tr.classList.toggle("sel",i===sel);
-  c[1].textContent=J.tgt[i].toFixed(1);c[2].textContent=J.q[i].toFixed(1);const e=J.q[i]-J.tgt[i];c[3].textContent=e.toFixed(1);c[3].style.color=Math.abs(e)>8?"var(--warn)":"";
-  c[4].textContent=J.qd[i].toFixed(0);c[5].textContent=J.tau[i].toFixed(2);const u=Math.min(Math.abs(J.tau[i])/tm,1);const bar=c[6].firstChild.firstChild;
-  bar.style.width=(u*100).toFixed(0)+"%";bar.style.background=col(u,0.6,0.8);c[6].title=(u*100).toFixed(0)+" %";
-  c[7].textContent=J.tau_pk[i].toFixed(2);c[7].style.color=J.tau_pk[i]>=0.98*tm?"var(--bad)":"";
-  c[8].textContent=J.jit[i].toFixed(2);c[8].style.color=col(J.jit[i],0.2,0.5);c[9].textContent=J.tjit[i].toFixed(3);c[9].style.color=col(J.tjit[i],0.1,0.25)}
- const dep=s.info.deploy||{};$("pinfo").innerHTML=`2 chân: <b>${s.info.biped}</b> · lọc lệnh ${s.info.act_filter<1?"β="+s.info.act_filter:"không"} · biên độ chân trước ${s.info.front_res} rad · biên độ bước ×${dep.swing_scale||1}<br>4 chân: <b>${s.info.quad||"không có ("+s.info.quad_err+")"}</b> · lọc lệnh ${s.info.quad_filter<1?"β="+s.info.quad_filter:"không"}<br>Ma sát xoắn chân sau ${s.info.torsion>0?"có":"không"} · trễ ${(s.info.lag_n*2)} ms`;
- syncSel("ckpt",s.info.biped);syncSel("qckpt",s.info.quad_path);
- impulse();charts()}
-
-function chart(cv,series,ymin,ymax,hl,tlast){const dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w*dpr){cv.width=w*dpr;cv.height=h*dpr}
- const g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);const L=40,R=8,T=8,Bm=20,span=8,t0=tlast-span;
- const X=t=>L+(t-t0)/span*(w-L-R),Y=v=>T+(1-(v-ymin)/(ymax-ymin))*(h-T-Bm);
- g.strokeStyle="#273142";g.fillStyle="#8b97a8";g.font="11px Segoe UI";g.lineWidth=1;
- for(let i=0;i<=4;i++){const v=ymin+(ymax-ymin)*i/4,y=Y(v);g.beginPath();g.moveTo(L,y);g.lineTo(w-R,y);g.stroke();g.fillText(v.toFixed(Math.abs(ymax-ymin)<5?2:0),2,y+4)}
- for(let s=Math.ceil(t0);s<=tlast;s++){const x=X(s);g.fillText(s.toFixed(0)+"s",x-8,h-5)}
- for(const l of hl||[]){g.strokeStyle=l.c;g.setLineDash([4,4]);g.beginPath();g.moveTo(L,Y(l.y));g.lineTo(w-R,Y(l.y));g.stroke();g.setLineDash([])}
- for(const s of series){g.strokeStyle=s.c;g.lineWidth=s.w||1.6;g.setLineDash(s.dash?[5,4]:[]);g.beginPath();let first=true;
-  for(const p of s.d){if(p[0]<t0)continue;const x=X(p[0]),y=Y(Math.max(ymin,Math.min(ymax,p[1])));if(first){g.moveTo(x,y);first=false}else g.lineTo(x,y)}g.stroke()}g.setLineDash([])}
-function charts(){if(!H.length||!S)return;const tl=H[H.length-1][1],tm=S.info.tau_max,names=S.info.names;
- const idx=GROUPS[grp];$("lg_tau").innerHTML=idx.map((j,k)=>`<span style="--c:${COLORS[k]}">${names[j]}</span>`).join("")+`<span style="--c:#ff6b6b">giới hạn ±${tm.toFixed(2)}</span>`;
- chart($("c_tau"),idx.map((j,k)=>({c:COLORS[k],d:H.map(h=>[h[1],h[9+j]])})),-2.2,2.2,[{y:tm,c:"#ff6b6b"},{y:-tm,c:"#ff6b6b"},{y:0.8*tm,c:"#6b5a2a"},{y:-0.8*tm,c:"#6b5a2a"}],tl);
- const qa=H.map(h=>[h[1],h[21+sel]]),ta=H.map(h=>[h[1],h[33+sel]]);let lo=1e9,hi=-1e9;for(const p of qa.concat(ta)){if(p[0]<tl-8)continue;lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1])}
- if(hi-lo<4){const c=(hi+lo)/2;lo=c-2;hi=c+2}const pad=(hi-lo)*0.1;$("h_ang").textContent=`Góc khớp ${names[sel]} (lệnh nét đứt, thực nét liền), °`;
- chart($("c_ang"),[{c:"#8b97a8",d:ta,dash:true},{c:"#4fa3ff",d:qa,w:2}],lo-pad,hi+pad,[],tl);
- let bl=-10,bh=10;for(const h of H){if(h[1]<tl-8)continue;bl=Math.min(bl,h[2],h[3],h[5]*100,h[7]*100);bh=Math.max(bh,h[2],h[3],h[5]*100,h[7]*100)}
- chart($("c_body"),[{c:"#4fa3ff",d:H.map(h=>[h[1],h[2]])},{c:"#f2c14e",d:H.map(h=>[h[1],h[3]])},{c:"#3ecf8e",d:H.map(h=>[h[1],h[5]*100])},{c:"#8b97a8",d:H.map(h=>[h[1],h[7]*100]),dash:true}],bl-5,bh+5,[],tl)}
-async function poll(){try{const r=await (await fetch("/api/state?since="+seq)).json();if(r.snap&&r.snap.t!==undefined){S=r.snap}
- for(const h of r.hist){if(h[0]>seq){if(H.length&&h[1]<H[H.length-1][1]-0.5)H=[];H.push(h);seq=h[0]}}while(H.length>600)H.shift();render()}catch(e){$("b_state").textContent="mất kết nối với mô phỏng";$("b_state").className="badge bad"}
- setTimeout(poll,100)}
-fmtCmd();poll();
-</script></body></html>"""
+PAGE_FILE = os.path.join(HERE, "sim_panel.html")        # read on every page load: edit the page, then press F5
 
 
 def main():
@@ -1326,6 +1153,8 @@ def main():
         panel.run()
     finally:
         srv.shutdown()
+    sys.stdout.flush()
+    os._exit(0)                                 # the OpenGL clean-up at interpreter exit sometimes ends in a segfault
 
 
 if __name__ == "__main__":

@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SpotMicro - bảng điều khiển mô phỏng</title>
+<style>
+:root{color-scheme:dark;--page:#0b0b0b;--card:#191919;--well:#232323;--line:rgba(255,255,255,.10);--grid:#303030;--axis:#474747;--ink:#efefef;--mute:#9c9c9c;
+ --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--good:#0aac23;--warn:#fbb315;--bad:#dc3c3d;--goodtx:#53c556;--badtx:#f28b8b}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+button,select,input{font:inherit;color:inherit}button{background:var(--well);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--s1)}button:focus-visible,summary:focus-visible,select:focus-visible,.card-btn:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+button.on{border-color:var(--s1);background:#16324f}
+select{width:100%;background:var(--well);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+input[type=range]{width:100%;accent-color:var(--s1)}
+header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 18px;background:var(--card);border-bottom:1px solid var(--line)}
+header h1{font-size:15px;font-weight:600;margin:0}
+#state{font-size:15px;font-weight:600}#msg{color:var(--mute);flex:1;min-width:120px}
+.pill{display:inline-flex;gap:6px;align-items:center;padding:3px 10px;border-radius:999px;background:var(--well);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pill i{width:9px;height:9px;border-radius:50%;background:var(--good)}
+.modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:12px;padding:14px 18px 0}
+.card-btn{position:relative;overflow:hidden;display:flex;gap:12px;align-items:center;text-align:left;padding:10px 14px;background:var(--card);border-radius:12px;min-height:76px}
+.card-btn svg{width:72px;height:50px;flex:none;stroke:var(--mute);fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.card-btn.on svg,.card-btn.next svg{stroke:var(--s1)}.card-btn b{display:block;font-size:15px;font-weight:600}.card-btn span{color:var(--mute);font-size:12.5px;line-height:1.3}
+.card-btn.next{border-color:var(--s1);border-style:dashed}.card-btn kbd{position:absolute;right:8px;top:6px;color:var(--mute);font:11px "Segoe UI"}
+.card-btn .pg{position:absolute;left:0;bottom:0;height:4px;width:0;background:var(--s1)}
+.side-btns{display:flex;flex-direction:column;gap:6px}.side-btns button{flex:1;white-space:nowrap}
+main{display:grid;grid-template-columns:320px minmax(0,1fr) 340px;gap:14px;padding:14px 18px;align-items:start}
+section,details.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+h2,details.box>summary{font-size:14px;font-weight:600;margin:0 0 10px}details.box>summary{cursor:pointer;margin:0}details.box[open]>summary{margin-bottom:12px}
+.folds{padding:0 18px 20px}.hint{color:var(--mute);font-size:12.5px;margin:6px 0 0}
+.row{display:grid;grid-template-columns:112px minmax(0,1fr) 62px;gap:8px;align-items:center;margin:7px 0}.row>label{color:var(--mute);font-size:13px}.row output{text-align:right;font-variant-numeric:tabular-nums}
+.row.two{grid-template-columns:112px minmax(0,1fr)}.btns{display:flex;flex-wrap:wrap;gap:6px}
+#joy{display:block;margin:0 auto;width:236px;height:236px;touch-action:none;cursor:grab}#joy.off{opacity:.35;cursor:not-allowed}
+#stop{width:100%;padding:10px;font-weight:600;background:#4a1d1e;border-color:#7a3031;margin:10px 0}
+.sw{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;align-items:start;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}.sw:first-of-type{border-top:0}
+.sw input{appearance:none;width:38px;height:22px;border-radius:11px;background:var(--axis);margin:1px 0 0;position:relative;cursor:pointer}
+.sw input::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .12s}.sw input:checked{background:var(--s1)}.sw input:checked::after{left:19px}
+.sw input:focus-visible{outline:2px solid var(--s1);outline-offset:2px}.sw small{display:block;color:var(--mute);font-size:12.5px;line-height:1.35}
+.views{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px}.views h3{font-size:13px;font-weight:500;color:var(--mute);margin:0 0 4px}.views svg{width:100%;display:block;background:var(--page);border-radius:10px}
+svg text{font-family:"Segoe UI",system-ui,sans-serif}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}.num{background:var(--well);border-radius:10px;padding:8px 11px}.num span{color:var(--mute);font-size:12.5px;display:block}.num b{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+.meter{margin-top:12px}.meter div:first-child{display:flex;justify-content:space-between;font-size:13px}.meter div:first-child span{color:var(--mute)}
+.track{position:relative;height:12px;background:var(--well);border-radius:4px;margin-top:4px}.track i{position:absolute;top:0;bottom:0;background:var(--s1);border-radius:4px}.track u{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;background:var(--ink);border-radius:2px}.track em{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--axis)}
+.legs{display:grid;grid-template-columns:1fr 1fr;gap:10px}.leg{background:var(--well);border-radius:10px;padding:8px 10px}.leg h3{font-size:12.5px;font-weight:600;margin:0 0 4px}
+.jt{display:grid;grid-template-columns:36px minmax(0,1fr) 34px;gap:6px;align-items:center;width:100%;background:none;border:0;border-radius:5px;padding:3px 2px;font-size:12.5px;text-align:left}.jt.sel{background:#16324f}.jt span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.jt .b{height:9px;background:var(--axis);border-radius:4px;overflow:hidden}.jt .b i{display:block;height:100%;width:0;border-radius:4px;background:var(--s1)}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:18px}.chart{position:relative}.chart h3{font-size:13px;font-weight:600;margin:0}.chart canvas{width:100%;height:180px;display:block}.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--mute);min-height:20px}.legend span::before{content:"";display:inline-block;width:14px;height:0;border-top:3px var(--d,solid) var(--c);margin-right:6px;vertical-align:4px}
+.tip{position:absolute;pointer-events:none;display:none;background:#000;border:1px solid var(--axis);border-radius:6px;padding:5px 8px;font-size:12px;white-space:nowrap;z-index:3}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:6px 34px}.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:4px 8px;text-align:right;border-bottom:1px solid var(--grid);font-size:13px}th{color:var(--mute);font-weight:500}td:first-child,th:first-child{text-align:left}
+ul{margin:0;padding-left:18px}li{margin:4px 0}
+@media (max-width:1180px){main{grid-template-columns:300px minmax(0,1fr)}main>div:nth-child(3){grid-column:1/-1}.legs{grid-template-columns:repeat(4,1fr)}.modes{grid-template-columns:1fr 1fr}.side-btns{grid-column:1/-1;flex-direction:row}}
+@media (max-width:820px){main,.views,.charts,.cols{grid-template-columns:minmax(0,1fr)}.legs,.nums{grid-template-columns:1fr 1fr}}
+</style></head><body>
+<header><h1>SpotMicro</h1><span id="state">Đang kết nối…</span><span id="msg"></span>
+<span class="pill" id="shake"><i></i><span>-</span></span><span class="pill" id="falls">Ngã 0 lần</span><span class="pill" id="clock">0 s</span>
+<select id="speed" style="width:auto" aria-label="Tốc độ mô phỏng"><option value="1">Tốc độ thật</option><option value="0.5">Chậm 2 lần</option><option value="0.25">Chậm 4 lần</option></select>
+<button id="pause">Tạm dừng</button></header>
+
+<div class="modes">
+<button class="card-btn" data-mode="lie"><svg viewBox="0 0 72 50"><path d="M12 36h46"/><path d="M12 28h46v8H12z"/><path d="M20 30l12-14 6 18M46 30l12-14 6 18"/><path d="M4 42h64" stroke-width="2"/></svg><div><b>Nằm</b><span>Hạ bụng xuống đất, servo nghỉ</span></div><kbd>1</kbd><i class="pg"></i></button>
+<button class="card-btn" data-mode="stand4"><svg viewBox="0 0 72 50"><path d="M12 10h46v8H12z"/><path d="M18 18l-7 11 8 12M52 18l-7 11 8 12"/><path d="M4 44h64" stroke-width="2"/></svg><div><b>Đứng 4 chân</b><span>Giữ thân phẳng, đủ 4 chân chạm đất</span></div><kbd>2</kbd><i class="pg"></i></button>
+<button class="card-btn" data-mode="quad"><svg viewBox="0 0 72 50"><path d="M12 10h46v8H12z"/><path d="M18 18l-9 10 5 13M52 18l-3 10 11 7"/><path d="M4 44h64" stroke-width="2"/></svg><div><b>Đi 4 chân</b><span>Lái bằng cần bên dưới hoặc phím mũi tên</span></div><kbd>3</kbd><i class="pg"></i></button>
+<button class="card-btn" data-mode="biped"><svg viewBox="0 0 72 50"><path d="M30 30L38 3l8 3-8 27z"/><path d="M33 31l-6 6 9 6"/><path d="M42 9l9 3-3 7"/><path d="M4 45h64" stroke-width="2"/></svg><div><b>2 chân</b><span>Đứng dậy trên 2 chân sau rồi đi</span></div><kbd>4</kbd><i class="pg"></i></button>
+<div class="side-btns"><button id="reset">Đặt lại robot</button></div>
+</div>
+
+<main>
+<div>
+<section><h2>Lái robot</h2>
+<svg id="joy" viewBox="-118 -118 236 236" role="img" aria-label="Cần lái">
+<circle r="84" fill="var(--well)" stroke="var(--axis)"/><path d="M0-84V84M-84 0H84" stroke="var(--axis)"/>
+<g fill="var(--mute)" font-size="12" text-anchor="middle"><text y="-94">Tiến</text><text y="106">Lùi</text><text x="-101" y="-4">Xoay</text><text x="-101" y="11">trái</text><text x="101" y="-4">Xoay</text><text x="101" y="11">phải</text></g>
+<line id="joyl" stroke="var(--s1)" stroke-width="5" stroke-linecap="round"/><circle id="joyk" r="21" fill="var(--s1)" stroke="var(--card)" stroke-width="3"/></svg>
+<div class="hint" id="joyhint" style="text-align:center"></div>
+<button id="stop">Dừng (phím cách)</button>
+<div class="btns" id="presets"></div>
+<label class="sw" style="margin-top:8px"><input type="checkbox" id="hold" checked><div>Giữ lệnh khi thả tay<small>Tắt thì cần lái tự về giữa, robot dừng</small></div></label>
+<label class="sw"><input type="checkbox" id="demo"><div>Chạy demo tự động<small>Lần lượt đi, xoay, lùi, dừng</small></div></label>
+<details><summary class="hint">Chỉnh số chính xác</summary>
+<div class="row"><label for="vx">Tiến / lùi</label><input type="range" id="vx" min="-0.35" max="0.45" step="0.01" value="0"><output id="o_vx">0</output></div>
+<div class="row"><label for="wz">Xoay</label><input type="range" id="wz" min="-0.8" max="0.8" step="0.05" value="0"><output id="o_wz">0</output></div>
+<div class="row" id="vyrow"><label for="vy">Đi ngang</label><input type="range" id="vy" min="-0.2" max="0.2" step="0.01" value="0"><output id="o_vy">0</output></div>
+<div class="hint">m/s và rad/s. Số dương là tiến, xoay trái, sang trái.</div></details>
+</section>
+<section id="mapsec" style="display:none"><h2>Địa hình</h2>
+<select id="spot" aria-label="Đặt robot ở"></select><div class="btns" style="margin-top:8px"><button id="spot_go">Đặt lại đúng chỗ này</button></div><div class="hint" id="maphere"></div></section>
+<section id="slopesec"><h2>Nghiêng sàn</h2>
+<div class="row"><label for="slope_p">Dốc dọc</label><input type="range" id="slope_p" min="-12" max="12" step="1" value="0"><output id="o_slope_p">0°</output></div>
+<div class="row"><label for="slope_r">Dốc ngang</label><input type="range" id="slope_r" min="-12" max="12" step="1" value="0"><output id="o_slope_r">0°</output></div></section>
+</div>
+
+<div>
+<section><h2>Robot đang làm gì</h2>
+<div class="views">
+<div><h3>Nhìn từ bên phải</h3><svg id="vside" viewBox="-235 -345 470 385"></svg><div class="hint">Chân xanh đang chạm đất, chân rỗng đang nhấc.</div></div>
+<div><h3>Nhìn từ trên: lực dồn lên từng chân</h3><svg id="vtop" viewBox="-215 -255 430 510"></svg><div class="hint" id="topcap"></div></div>
+</div>
+<div class="nums"><div class="num"><span>Chúi trước / sau</span><b id="n_pitch">-</b></div><div class="num"><span>Nghiêng trái / phải</span><b id="n_roll">-</b></div><div class="num"><span>Chiều cao thân</span><b id="n_z">-</b></div><div class="num"><span>Hướng</span><b id="n_yaw">-</b></div></div>
+<div class="meter"><div><b>Tốc độ tiến</b><span id="t_v"></span></div><div class="track"><em></em><i id="m_v"></i><u id="k_v"></u></div></div>
+<div class="meter"><div><b>Tốc độ xoay</b><span id="t_w"></span></div><div class="track"><em></em><i id="m_w"></i><u id="k_w"></u></div></div>
+<div class="hint">Thanh xanh là tốc độ thật (trung bình khoảng 1 giây), vạch trắng là tốc độ được lệnh.</div>
+</section>
+<section><h2>Đẩy thử</h2>
+<div class="cols"><div>
+<div class="row"><label for="push_N">Lực</label><input type="range" id="push_N" min="0.5" max="30" step="0.5" value="2"><output id="o_push_N">2 N</output></div>
+<div class="row"><label for="push_ms">Thời gian</label><input type="range" id="push_ms" min="20" max="400" step="20" value="100"><output id="o_push_ms">100 ms</output></div></div>
+<div><div class="btns"><button data-push="fwd">↑ Tới trước</button><button data-push="back">↓ Ra sau</button><button data-push="left">← Sang trái</button><button data-push="right">→ Sang phải</button></div>
+<label class="sw"><input type="checkbox" id="autopush"><div>Đẩy ngẫu nhiên mỗi 3–6 giây</div></label></div></div>
+<div class="btns"><button data-mode="flip90">Lật nghiêng</button><button data-mode="flip180">Lật ngửa</button></div>
+</section>
+</div>
+
+<div>
+<section><h2>Tải của servo</h2><div class="legs" id="legs"></div>
+<div class="hint">Phần trăm lực tối đa 20 kg·cm. Vàng từ 60%, đỏ từ 80%: servo nóng nếu kéo dài. Bấm một khớp để xem đồ thị góc.</div></section>
+<section><h2>Lớp hỗ trợ</h2>
+<label class="sw"><input type="checkbox" id="vmc"><div>Giữ thân phẳng khi đứng<small>VMC co duỗi từng chân</small></div></label>
+<label class="sw"><input type="checkbox" id="feel"><div>Tìm đất cho chân bị hẫng *<small>Dựa vào góc servo đọc về để dồn lực đều 4 chân. Cần bật "Giữ thân phẳng"</small></div></label>
+<label class="sw"><input type="checkbox" id="turn_sh"><div>Xoay bằng khớp vai *<small>Vai chỉ mở khi xoay hoặc đi ngang; đứng và đi thẳng thì khóa</small></div></label>
+<label class="sw"><input type="checkbox" id="rear_lift"><div>Nhấc cao chân sau *<small>Bước dài hơn, qua được bậc 2 cm</small></div></label>
+<div class="hint">* Mới có trong mô phỏng, chưa có trong firmware.</div></section>
+</div>
+</main>
+
+<div class="folds">
+<details class="box" id="f_charts"><summary>Đồ thị</summary>
+<div class="btns" style="margin-bottom:10px"><button data-grp="rear" class="on">Lực chân sau</button><button data-grp="front">Lực chân trước</button><button data-grp="sh">Lực vai</button></div>
+<div class="charts">
+<div class="chart"><h3>Lực servo (N·m)</h3><div class="legend"></div><canvas id="c_tau"></canvas><div class="tip"></div></div>
+<div class="chart"><h3 id="h_ang">Góc khớp (°)</h3><div class="legend"></div><canvas id="c_ang"></canvas><div class="tip"></div></div>
+<div class="chart"><h3>Độ nghiêng thân (°)</h3><div class="legend"></div><canvas id="c_tilt"></canvas><div class="tip"></div></div>
+<div class="chart"><h3>Tốc độ xoay (rad/s)</h3><div class="legend"></div><canvas id="c_wz"></canvas><div class="tip"></div></div>
+<div class="chart"><h3>Tốc độ tiến (m/s)</h3><div class="legend"></div><canvas id="c_vx"></canvas><div class="tip"></div></div>
+</div></details>
+<details class="box"><summary>Bảng số từng servo</summary><div class="wrap"><table id="tab"><thead><tr><th>Khớp</th><th>Lệnh °</th><th>Thực °</th><th>Lệch °</th><th>Tốc độ °/s</th><th>Lực N·m</th><th>Đỉnh N·m</th><th>Rung °</th><th>Rung lực N·m</th></tr></thead><tbody></tbody></table></div>
+<div class="hint">Rung: khi đứng yên tính mọi dao động trên 1,5 Hz, khi di chuyển chỉ tính trên 9 Hz. Dưới 0,2° là êm. Đỉnh là lớn nhất trong khoảng 1 giây gần đây.</div></details>
+<details class="box"><summary>Policy</summary><div class="cols"><div class="row two"><label for="qckpt">Đi 4 chân</label><select id="qckpt"></select></div><div class="row two"><label for="ckpt">2 chân</label><select id="ckpt"></select></div></div><div class="hint" id="pinfo"></div></details>
+<details class="box"><summary>Nhiễu và điều kiện thử</summary><div class="cols"><div>
+<div class="row"><label for="noise">Nhiễu cảm biến</label><input type="range" id="noise" min="0" max="3" step="0.1" value="0"><output id="o_noise">x0</output></div>
+<div class="row"><label for="kick">Đá vận tốc</label><input type="range" id="kick" min="0" max="3" step="0.1" value="0"><output id="o_kick">x0</output></div>
+<div class="row"><label for="fnoise">Gió giật</label><input type="range" id="fnoise" min="0" max="2" step="0.1" value="0"><output id="o_fnoise">0 N</output></div>
+<div class="row"><label for="lag_ms">Trễ bus servo</label><input type="range" id="lag_ms" min="2" max="60" step="2" value="24"><output id="o_lag_ms">24 ms</output></div>
+<div class="row"><label for="friction">Ma sát sàn</label><input type="range" id="friction" min="0.3" max="1.5" step="0.05" value="1"><output id="o_friction">x1</output></div></div><div>
+<div class="row"><label for="rand">Sai số robot</label><input type="range" id="rand" min="0" max="2" step="0.1" value="0"><output id="o_rand">x0</output></div>
+<div class="btns"><button id="apply_rand">Áp dụng sai số và đặt lại</button></div>
+<div class="row two"><label for="on_fall">Khi ngã</label><select id="on_fall"><option value="recover">Tự đứng dậy (như robot thật)</option><option value="reset">Đặt lại tư thế 4 chân</option><option value="none">Nằm yên</option></select></div>
+<div class="row two"><label for="fall_rule">Nhận biết ngã khi 2 chân</label><select id="fall_rule"><option value="firmware">Như firmware (góc nghiêng)</option><option value="sim">Như bài đánh giá (thêm chiều cao)</option></select></div></div></div>
+<div class="hint">x1 là mức lúc train: trọng lực ±0,02, gyro ±0,03 rad/s, góc khớp ±0,01 rad; đá ±0,06 m/s mỗi 5–9 s (chỉ 2 chân); sai số robot: khối lượng ±10 %, trọng tâm ±8 mm, ma sát ±30 %, lực servo ±6 %.</div></details>
+</div>
+
+<script>
+const $=id=>document.getElementById(id),NS="http://www.w3.org/2000/svg";
+const C=["#338ced","#e76624","#00a888","#d28e05"],GRID="#303030",AXIS="#474747",INK="#efefef",MUTE="#9c9c9c",WARN="#fbb315",BAD="#dc3c3d";
+const GROUPS={rear:[7,8,10,11],front:[1,2,4,5],sh:[0,3,6,9]},LEG=["Trước trái","Trước phải","Sau trái","Sau phải"],JN=["Vai","Hông","Gối"];
+const avg={v:0,w:0};let seq=-1,H=[],S=null,sel=8,grp="rear",built=false,mapBuilt=false,touchT=0,boxT=0,joyOn=false;
+async function post(o){try{await fetch("/api/do",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)})}catch(e){}}
+const setK=(key,value)=>post({op:"set",key,value});
+const drivable=()=>S&&(S.mode==="quad"||S.mode==="biped");
+const lim=()=>S&&drivable()?S.limits:[-0.35,0.45,-0.2,0.2,-0.8,0.8];
+
+/* ---- modes and driving ---- */
+document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{post({op:"mode",mode:b.dataset.mode});b.blur()});
+$("reset").onclick=()=>{drive(0,0,0);post({op:"reset"})};$("pause").onclick=()=>post({op:"pause"});
+$("speed").onchange=e=>{setK("speed",+e.target.value);e.target.blur()};
+function drive(vx,wz,vy=0){const L=lim(),c=(v,a,b)=>Math.min(Math.max(v,a),b);vx=c(vx,L[0],L[1]);wz=c(wz,L[4],L[5]);vy=c(vy,L[2],L[3]);touchT=Date.now();
+ $("vx").value=vx;$("wz").value=wz;$("vy").value=vy;fmtCmd();post({op:"slider",vx,vy,wz});knob(vx,wz)}
+function fmtCmd(){for(const k of ["vx","wz","vy"])$("o_"+k).textContent=(+$(k).value).toFixed(2)}
+for(const k of ["vx","wz","vy"])$(k).oninput=()=>drive(+$("vx").value,+$("wz").value,+$("vy").value);
+$("stop").onclick=()=>{if(S&&S.prog==="demo")post({op:"program",name:"manual"});drive(0,0,0)};
+$("demo").onchange=e=>{boxT=Date.now();post({op:"program",name:e.target.checked?"demo":"manual"})};
+function knob(vx,wz){const L=lim(),y=-84*(vx>=0?vx/(L[1]||1):-vx/(L[0]||-1)),x=-84*wz/(L[5]||1);
+ $("joyk").setAttribute("cx",x);$("joyk").setAttribute("cy",y);$("joyl").setAttribute("x2",x);$("joyl").setAttribute("y2",y)}
+const joy=$("joy");
+function joyMove(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*236-118,y=(e.clientY-r.top)/r.height*236-118;const n=Math.hypot(x,y);if(n>84){x*=84/n;y*=84/n}
+ if(Math.abs(x)<9)x=0;if(Math.abs(y)<9)y=0;const L=lim();drive(+(y<0?-y/84*L[1]:y/84*L[0]).toFixed(2),+(-x/84*L[5]).toFixed(2),0)}
+joy.onpointerdown=e=>{if(!drivable())return;joyOn=true;joy.setPointerCapture(e.pointerId);if(S.prog==="demo")post({op:"program",name:"manual"});joyMove(e)};
+joy.onpointermove=e=>{if(joyOn)joyMove(e)};joy.onpointerup=joy.onpointercancel=()=>{if(!joyOn)return;joyOn=false;if(!$("hold").checked)drive(0,0,0)};
+const PRE={quad:[["Đi chậm",.15,0],["Đi thường",.3,0],["Đi nhanh",.45,0],["Xoay trái",0,.6],["Xoay phải",0,-.6]],biped:[["Đi chậm",.08,0],["Đi thường",.12,0],["Xoay trái",0,.3],["Xoay phải",0,-.3]]};let preFam="";
+function presets(){const f=S.family==="biped"?"biped":"quad";if(f===preFam)return;preFam=f;$("presets").innerHTML="";for(const [t,v,w] of PRE[f]){const b=document.createElement("button");b.textContent=t;b.onclick=()=>{drive(v,w);b.blur()};$("presets").appendChild(b)}}
+document.querySelectorAll("[data-push]").forEach(b=>b.onclick=()=>post({op:"push",dir:b.dataset.push,N:+$("push_N").value,ms:+$("push_ms").value}));
+const KEYS={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"},held=new Set(),MODEKEY={1:"lie",2:"stand4",3:"quad",4:"biped"};
+document.addEventListener("keydown",e=>{if(e.target.tagName==="SELECT"||e.ctrlKey||e.altKey||e.metaKey)return;const k=KEYS[e.key];
+ if(k){e.preventDefault();if(!held.has(k)){held.add(k);post({op:"key",key:k,down:true})}}
+ else if(e.key===" "){e.preventDefault();$("stop").onclick()}else if(e.key==="p"||e.key==="P")post({op:"pause"});else if(MODEKEY[e.key]&&!e.repeat)post({op:"mode",mode:MODEKEY[e.key]})});
+document.addEventListener("keyup",e=>{const k=KEYS[e.key];if(k&&held.delete(k)){e.preventDefault();post({op:"key",key:k,down:false})}});
+window.addEventListener("blur",()=>{for(const k of held)post({op:"key",key:k,down:false});held.clear()});
+
+/* ---- settings ---- */
+const KNOB={push_N:v=>v+" N",push_ms:v=>v+" ms",fnoise:v=>v+" N",noise:v=>"x"+v,kick:v=>"x"+v,lag_ms:v=>v+" ms",friction:v=>"x"+v,rand:v=>"x"+v,slope_p:v=>v+"°",slope_r:v=>v+"°"},BOX=["vmc","feel","turn_sh","rear_lift","autopush"],kT={};
+for(const k of BOX)$(k).onchange=e=>{boxT=Date.now();setK(k,e.target.checked)};
+for(const k in KNOB)$(k).oninput=e=>{kT[k]=Date.now();$("o_"+k).textContent=KNOB[k](e.target.value);if(k!=="rand")setK(k,+e.target.value)};
+$("apply_rand").onclick=()=>{setK("rand",+$("rand").value);setTimeout(()=>post({op:"reset"}),80)};
+for(const k of ["on_fall","fall_rule"])$(k).onchange=e=>{setK(k,e.target.value);e.target.blur()};
+$("ckpt").onchange=e=>{post({op:"policy",path:e.target.value});e.target.blur()};$("qckpt").onchange=e=>{post({op:"quad_policy",path:e.target.value});e.target.blur()};
+function goSpot(){drive(0,0,0);post({op:"spot",name:$("spot").value})}
+$("spot").onchange=e=>{goSpot();e.target.blur()};$("spot_go").onclick=goSpot;
+function fillSel(id,list){const s=$(id);s.innerHTML="";for(const c of list){const o=document.createElement("option");o.value=c.path;o.textContent=c.label;s.appendChild(o)}}
+fetch("/api/ckpts").then(r=>r.json()).then(L=>{fillSel("ckpt",L.biped||[]);fillSel("qckpt",L.quad||[])}).catch(()=>{});
+const normp=p=>(p||"").replace(/\\/g,"/").toLowerCase();
+function syncSel(id,path){const s=$(id);if(!s.options.length||document.activeElement===s||!path)return;for(const o of s.options)if(normp(o.value).endsWith(normp(path)))s.value=o.value}
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+$("f_charts").open=store("charts")==="1"||location.hash==="#charts";$("f_charts").ontoggle=()=>store("charts",$("f_charts").open?"1":"0");
+document.querySelectorAll("[data-grp]").forEach(b=>b.onclick=()=>{grp=b.dataset.grp;document.querySelectorAll("[data-grp]").forEach(x=>x.classList.toggle("on",x===b))});
+
+/* ---- robot pictures ---- */
+function el(p,t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;p.appendChild(e);return e}
+const rot=(v,t)=>{const c=Math.cos(t),s=Math.sin(t);return [v[0]*c+v[1]*s,-v[0]*s+v[1]*c]};
+function legPts(i,G,q){const sh=q[3*i]*Math.PI/180,h=q[3*i+1]*Math.PI/180,k=q[3*i+2]*Math.PI/180,b=rot(G.L2,k),kn=rot(G.L1,h),ft=rot([G.L1[0]+b[0],G.L1[1]+b[1]],h),c=Math.cos(sh);
+ return {hip:[G.HX[i],G.HZ[i]],knee:[G.HX[i]+kn[0],G.HZ[i]+kn[1]*c],foot:[G.HX[i]+ft[0],G.HZ[i]+ft[1]*c],y:G.FY[i]*c-ft[1]*Math.sin(sh)}}
+function drawSide(s,legs){const v=$("vside");v.innerHTML="";const th=s.body.pitch*Math.PI/180,W=p=>[1000*(p[0]*Math.cos(th)-p[1]*Math.sin(th)),1000*(p[0]*Math.sin(th)+p[1]*Math.cos(th))];
+ const body=[[-.172,-.036],[-.172,.034],[.150,.034],[.186,.016],[.186,-.036]].map(W),all=body.slice();for(const L of legs)for(const k of ["knee","foot"])all.push(W(L[k]));
+ let lo=Math.min(...body.map(p=>p[1]),...legs.map(L=>W(L.foot)[1]-14)),x0=(Math.min(...all.map(p=>p[0]))+Math.max(...all.map(p=>p[0])))/2;const P=p=>[(p[0]-x0).toFixed(1),(lo-p[1]).toFixed(1)];
+ el(v,"line",{x1:-400,x2:400,y1:2,y2:2,stroke:AXIS,"stroke-width":2});
+ const leg=(i,near)=>{const L=legs[i],a=P(W(L.hip)),b=P(W(L.knee)),c=P(W(L.foot)),g=el(v,"g",{opacity:near?1:.45});
+  el(g,"polyline",{points:[a,b,c].map(p=>p.join()).join(" "),fill:"none",stroke:near?"#c2c2c2":MUTE,"stroke-width":near?13:11,"stroke-linecap":"round","stroke-linejoin":"round"});
+  el(g,"circle",{cx:c[0],cy:c[1],r:12,fill:s.contacts[i]?C[0]:"#0b0b0b",stroke:s.contacts[i]?C[0]:MUTE,"stroke-width":3})};
+ leg(0,false);leg(2,false);el(v,"polygon",{points:body.map(p=>P(p).join()).join(" "),fill:"#383838",stroke:"#c2c2c2","stroke-width":3,"stroke-linejoin":"round"});
+ const eye=P(W([.160,.004]));el(v,"circle",{cx:eye[0],cy:eye[1],r:7,fill:INK});leg(1,true);leg(3,true);
+ const top=Math.max(...all.map(p=>p[1]))-lo+30,h=Math.max(385,top+40),w=h*470/385;v.setAttribute("viewBox",[-w/2,40-h,w,h].map(x=>x.toFixed(0)).join(" "))}
+function drawTop(s,legs){const v=$("vtop");v.innerHTML="";const th=s.body.pitch*Math.PI/180,X=p=>1000*(p[0]*Math.cos(th)-p[1]*Math.sin(th)),lie=s.mode==="lie",still=!s.moving&&(s.mode==="quad"||s.mode==="stand4");
+ const bx=[[-.172,-.036],[-.172,.034],[.186,-.036],[.186,.034]].map(X),b0=Math.min(...bx),b1=Math.max(...bx),mid=(b0+b1)/2,Y=x=>mid-x,F=legs.map(L=>[-1150*L.y,Y(X(L.foot))]);
+ const on=[0,1,3,2].filter(i=>s.contacts[i]);if(on.length>1&&!lie)el(v,"polygon",{points:on.map(i=>F[i].join()).join(" "),fill:C[0],"fill-opacity":.13,stroke:C[0],"stroke-opacity":.6,"stroke-width":2});
+ el(v,"rect",{x:-42,y:Y(b1),width:84,height:b1-b0,rx:18,fill:"#383838","fill-opacity":.75,stroke:"#c2c2c2","stroke-width":3});
+ const ty=Y(b1)+16;el(v,"path",{d:`M-13 ${ty+16}L0 ${ty}L13 ${ty+16}`,fill:"none",stroke:INK,"stroke-width":4,"stroke-linecap":"round","stroke-linejoin":"round"});el(v,"text",{x:0,y:Y(b1)-14,fill:MUTE,"font-size":15,"text-anchor":"middle"},"Phía trước");
+ for(let i=0;i<4;i++){const hx=s.info.geom.FY[i]>0?-42:42,c=s.contacts[i],r=c?12+28*Math.sqrt(Math.min(s.load[i],.6)):12,hang=still&&!c;
+  el(v,"line",{x1:hx,y1:Y(X(legs[i].hip)),x2:F[i][0],y2:F[i][1],stroke:"#c2c2c2","stroke-width":9,"stroke-linecap":"round"});
+  el(v,"circle",{cx:F[i][0],cy:F[i][1],r:r,fill:c?C[0]:"#0b0b0b",stroke:hang?WARN:c?"#0b0b0b":MUTE,"stroke-width":c?2:3,"stroke-dasharray":c?"none":"5 5"});
+  if(!lie)el(v,"text",{x:F[i][0]+(F[i][0]>0?26:-26),y:F[i][1]+(i<2?-r-8:r+20),fill:INK,"font-size":17,"font-weight":600,"text-anchor":"middle"},hang?"⚠ Hẫng":c?Math.round(100*s.load[i])+"%":"Nhấc")}
+ let sx=0,sy=0,w=0;for(const i of on){sx+=s.load[i]*F[i][0];sy+=s.load[i]*F[i][1];w+=s.load[i]}
+ if(w>.05&&!lie)el(v,"circle",{cx:sx/w,cy:sy/w,r:7,fill:C[1],stroke:"#0b0b0b","stroke-width":2});
+ $("topcap").textContent=lie?(s.progress===null?"Bụng đỡ toàn bộ robot.":"Đang chuyển tư thế."):"Chấm cam là điểm dồn trọng lượng, nằm trong vùng xanh thì vững."}
+function meter(id,val,cmd,mx,unit){const p=v=>50+50*Math.max(-1,Math.min(1,v/mx)),a=p(val),b=50;$("m_"+id).style.left=Math.min(a,b)+"%";$("m_"+id).style.width=Math.abs(a-b)+"%";$("k_"+id).style.left=p(cmd)+"%";$("t_"+id).textContent=`thật ${val.toFixed(2)} · lệnh ${cmd.toFixed(2)} ${unit}`}
+
+/* ---- render ---- */
+function build(){const g=$("legs");LEG.forEach((n,i)=>{const d=document.createElement("div");d.className="leg";d.innerHTML=`<h3>${n}</h3>`;JN.forEach((j,k)=>{const b=document.createElement("button");b.className="jt";b.id="j"+(3*i+k);b.innerHTML=`<span>${j}</span><span class="b"><i></i></span><span></span>`;b.onclick=()=>{sel=3*i+k;$("f_charts").open=true;b.blur()};d.appendChild(b)});g.appendChild(d)});
+ const tb=document.querySelector("#tab tbody");for(let i=0;i<12;i++){const tr=document.createElement("tr");tr.innerHTML=`<td>${LEG[i/3|0]} · ${JN[i%3].toLowerCase()}</td>`+"<td></td>".repeat(8);tb.appendChild(tr)}built=true}
+const jname=i=>LEG[i/3|0].toLowerCase()+", "+JN[i%3].toLowerCase();
+function renderMap(m){if(!m)return;if(!mapBuilt){$("mapsec").style.display="";$("slopesec").style.display="none";const g={};for(const [id,grp,text] of m.spots){if(!g[grp]){g[grp]=document.createElement("optgroup");g[grp].label=grp;$("spot").appendChild(g[grp])}const o=document.createElement("option");o.value=id;o.textContent=text;g[grp].appendChild(o)}mapBuilt=true}
+ if(document.activeElement!==$("spot"))$("spot").value=m.spot;$("maphere").textContent=`Đang ở: ${m.here}`}
+function render(){if(!S)return;const s=S,J=s.joints,B=s.body;if(!built)build();renderMap(s.map);presets();
+ $("state").textContent=s.paused?"Đang tạm dừng":s.state;$("msg").textContent=s.msg||"";$("clock").textContent=s.t.toFixed(0)+" s";$("pause").textContent=s.paused?"Chạy tiếp":"Tạm dừng";
+ $("falls").textContent=s.falls.now!==null?`Đang tự đứng dậy ${s.falls.now.toFixed(1)} s`:`Ngã ${s.falls.n} lần`;
+ let mj=0,mi=0;J.jit.forEach((v,i)=>{if(v>mj){mj=v;mi=i}});const q=mj<.2?0:mj<.5?1:2;$("shake").firstChild.style.background=["var(--good)",WARN,BAD][q];$("shake").lastChild.textContent=["Không rung","Rung nhẹ","Rung mạnh"][q]+(q?` ${mj.toFixed(2)}° (${jname(mi)})`:"");
+ const target=s.mode==="sit"?(s.after||"stand4"):s.after;document.querySelectorAll(".card-btn").forEach(b=>{const m=b.dataset.mode,on=m===s.mode&&!(target&&target!==s.mode),nx=target===m&&m!==s.mode;b.classList.toggle("on",on);b.classList.toggle("next",nx);b.lastElementChild.style.width=s.progress!==null&&(nx||(on&&!target))?100*s.progress+"%":"0"});$("presets").style.opacity=drivable()?1:.35;
+ const dr=drivable();joy.classList.toggle("off",!dr);$("joyhint").textContent=!dr?'Chọn "Đi 4 chân" hoặc "2 chân" để lái':s.mode==="biped"&&s.progress!==null?"Đang đứng dậy, chờ chút rồi lái":`Tiến ${s.cmd[0].toFixed(2)} m/s · xoay ${s.cmd[2].toFixed(2)} rad/s`;
+ if(!joyOn&&Date.now()-touchT>500){const L=s.limits;if(dr){for(const [k,a,b] of [["vx",0,1],["vy",2,3],["wz",4,5]]){$(k).min=L[a];$(k).max=L[b]}}["vx","vy","wz"].forEach((k,i)=>$(k).value=s.slider[i]);fmtCmd();knob(dr?s.cmd[0]:0,dr?s.cmd[2]:0)}
+ $("vyrow").style.display=s.family==="biped"?"none":"";
+ if(Date.now()-boxT>600){for(const k of BOX)$(k).checked=s.knobs[k];$("demo").checked=s.prog==="demo"}
+ for(const k in KNOB)if(k!=="rand"&&Date.now()-(kT[k]||0)>800){$(k).value=s.knobs[k];$("o_"+k).textContent=KNOB[k](+$(k).value)}
+ for(const k of ["on_fall","fall_rule"])if(document.activeElement!==$(k))$(k).value=s.knobs[k];
+ const legs=[0,1,2,3].map(i=>legPts(i,s.info.geom,J.q));drawSide(s,legs);drawTop(s,legs);
+ $("n_pitch").textContent=B.pitch.toFixed(1)+"°";$("n_roll").textContent=B.roll.toFixed(1)+"°";$("n_z").textContent=(B.z*1000).toFixed(0)+" mm";$("n_yaw").textContent=B.yaw.toFixed(0)+"°";
+ const bi=s.family==="biped";if(!s.paused){avg.v+=.12*(B.vfwd-avg.v);avg.w+=.12*(B.wz-avg.w)}meter("v",avg.v,s.cmd[0],bi?.2:.6,"m/s");meter("w",avg.w,s.cmd[2],bi?.6:1,"rad/s");
+ const tm=s.info.tau_max,rows=document.querySelectorAll("#tab tbody tr");
+ for(let i=0;i<12;i++){const u=Math.min(Math.abs(J.tau[i])/tm,1),b=$("j"+i),f=b.children[1].firstChild;f.style.width=100*u+"%";f.style.background=u<.6?C[0]:u<.8?WARN:BAD;b.children[2].textContent=Math.round(100*u)+"%";b.classList.toggle("sel",i===sel);
+  const c=rows[i].children;[J.tgt[i].toFixed(1),J.q[i].toFixed(1),(J.q[i]-J.tgt[i]).toFixed(1),J.qd[i].toFixed(0),J.tau[i].toFixed(2),J.tau_pk[i].toFixed(2),J.jit[i].toFixed(2),J.tjit[i].toFixed(3)].forEach((t,k)=>c[k+1].textContent=t)}
+ const I=s.info;$("pinfo").textContent=`Đang dùng: 4 chân ${I.quad||"không có ("+I.quad_err+")"}; 2 chân ${I.biped}. Robot nặng ${I.mass.toFixed(2)} kg.`;syncSel("ckpt",I.biped);syncSel("qckpt",I.quad_path);charts()}
+
+/* ---- charts ---- */
+const SPAN=8,hover={};
+function chart(id,series,lo,hi,marks,unit){const cv=$(id),w=cv.clientWidth,h=cv.clientHeight;if(!w)return;const d=window.devicePixelRatio||1;if(cv.width!==Math.round(w*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+ const g=cv.getContext("2d"),L=42,R=8,T=8,Bm=20,t1=H[H.length-1][1],t0=t1-SPAN;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);const X=t=>L+(t-t0)/SPAN*(w-L-R),Y=v=>T+(1-(v-lo)/(hi-lo))*(h-T-Bm);
+ g.font="12px Segoe UI";g.fillStyle=MUTE;g.lineWidth=1;for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;g.strokeStyle=GRID;g.beginPath();g.moveTo(L,Y(v));g.lineTo(w-R,Y(v));g.stroke();g.fillText(v.toFixed(hi-lo<5?1:0),4,Y(v)+4)}
+ for(let s=Math.ceil(t0/2)*2;s<=t1;s+=2)if(s>=0)g.fillText(s+" s",X(s)-8,h-4);
+ for(const m of marks||[]){g.strokeStyle=BAD;g.setLineDash([4,4]);g.beginPath();g.moveTo(L,Y(m));g.lineTo(w-R,Y(m));g.stroke();g.setLineDash([])}
+ const D=H.filter(p=>p[1]>=t0);for(const s of series){g.strokeStyle=s.c;g.lineWidth=2;g.lineJoin="round";g.setLineDash(s.dash?[5,4]:[]);g.beginPath();D.forEach((p,i)=>{const x=X(p[1]),y=Y(Math.max(lo,Math.min(hi,p[s.i])));i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke()}g.setLineDash([]);
+ const box=cv.parentElement,key=series.map(s=>s.n).join()+(marks?"m":"");if(box.dataset.k!==key){box.dataset.k=key;box.querySelector(".legend").innerHTML=series.map(s=>`<span style="--c:${s.c};--d:${s.dash?"dashed":"solid"}">${s.n}</span>`).join("")+(marks?`<span style="--c:${BAD};--d:dashed">giới hạn</span>`:"")}
+ const tip=box.querySelector(".tip"),hx=hover[id];if(hx===undefined||!D.length||hx<L||hx>w-R){tip.style.display="none";return}
+ const th=t0+(hx-L)/(w-L-R)*SPAN,p=D.reduce((a,b)=>Math.abs(b[1]-th)<Math.abs(a[1]-th)?b:a);g.strokeStyle=MUTE;g.beginPath();g.moveTo(X(p[1]),T);g.lineTo(X(p[1]),h-Bm);g.stroke();
+ tip.innerHTML=`${p[1].toFixed(1)} s<br>`+series.map(s=>`${s.n}: <b>${p[s.i].toFixed(2)}</b> ${unit}`).join("<br>");tip.style.display="block";tip.style.top=cv.offsetTop+10+"px";tip.style.left=(hx>w/2?hx-tip.offsetWidth-12:hx+12)+"px"}
+document.querySelectorAll(".chart canvas").forEach(c=>{c.onmousemove=e=>hover[c.id]=e.offsetX;c.onmouseleave=()=>delete hover[c.id]});
+function range(idx,min){let a=1e9,b=-1e9;const t=H[H.length-1][1]-SPAN;for(const p of H)if(p[1]>=t)for(const i of idx){a=Math.min(a,p[i]);b=Math.max(b,p[i])}const m=(a+b)/2,r=Math.max((b-a)/2*1.15,min);return [m-r,m+r]}
+function charts(){if(!H.length||!$("f_charts").open)return;const tm=S.info.tau_max;
+ chart("c_tau",GROUPS[grp].map((j,k)=>({c:C[k],i:9+j,n:jname(j)})),-2.2,2.2,[tm,-tm],"N·m");$("h_ang").textContent=`Góc khớp ${jname(sel)} (°)`;
+ chart("c_ang",[{c:C[0],i:21+sel,n:"thật"},{c:C[1],i:33+sel,n:"lệnh",dash:true}],...range([21+sel,33+sel],2),null,"°");chart("c_tilt",[{c:C[0],i:2,n:"chúi trước / sau"},{c:C[1],i:3,n:"nghiêng trái / phải"}],...range([2,3],5),null,"°");
+ chart("c_wz",[{c:C[0],i:6,n:"thật"},{c:C[1],i:8,n:"lệnh",dash:true}],-1.2,1.2,null,"rad/s");chart("c_vx",[{c:C[0],i:5,n:"thật"},{c:C[1],i:7,n:"lệnh",dash:true}],S.family==="biped"?-.3:-.6,S.family==="biped"?.3:.6,null,"m/s")}
+async function poll(){try{const r=await (await fetch("/api/state?since="+seq)).json();if(r.snap&&r.snap.t!==undefined)S=r.snap;
+  for(const h of r.hist)if(h[0]>seq){if(H.length&&h[1]<H[H.length-1][1]-.5)H=[];H.push(h);seq=h[0]}while(H.length>600)H.shift();render()}
+ catch(e){$("state").textContent="Mất kết nối với mô phỏng"}setTimeout(poll,100)}
+knob(0,0);fmtCmd();poll();
+</script></body></html>

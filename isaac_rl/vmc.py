@@ -67,6 +67,9 @@ WARP_AIR = 0.05     # a foot with less than this share of the load is in the air
 WARP_DEAD = 0.12    # no correction below this imbalance (no hunting on servo dead band / friction)
 WARP_MAX = 0.030    # m
 LOAD_TAU = 0.10     # s: low-pass on the load shares
+# Close to a straight leg (0.233 m) 1 mm of foot height is several degrees of knee, so sensor noise shook the knee of a
+# leg reaching down over an edge (1 deg rms). No leg is stretched beyond this; the whole body comes down instead.
+REACH_MAX = 0.212   # m, hip axis to foot centre
 
 
 def _rot(v, th):
@@ -200,6 +203,31 @@ LIFT_EMA = 0.6              # share of the new value per 20 ms step
 LIFT_MEAN = 0.035           # same for the mean foot position (~0.6 s)
 LIFT_VX = 0.05              # m/s: only when walking forward faster than this
 LIFT_RATE = 1.0 / 0.3       # 1/s: fade in / out
+# 5. Turning with the shoulders (user request 2026-12-24; sim_panel only so far): straight walking and standing keep the
+#    shoulders locked, a yaw command uses them fully. The policy's own shoulder swing is right in time but too small
+#    (0.6 rad/s asked -> 0.36 left / 0.50 right), so it is enlarged about its slow mean by a gain that integrates the
+#    yaw-rate error of the gyro.
+TURN_WZ = 0.05              # rad/s: a turn is commanded above this
+TURN_G0, TURN_GMIN, TURN_GMAX = 1.5, 0.6, 2.5
+TURN_KI = 1.5               # 1/s
+TURN_TAU = 0.30             # s: low-pass on the gyro (the gait rocks the body)
+# 5b. Turning with locked shoulders (user request 2026-12-24, second version): see YawGait.
+YAW_T = 0.50                # s: one cycle, two steps
+YAW_SWING = 0.42            # share of the cycle a foot is in the air
+YAW_LIFT = 0.030            # m
+YAW_RAMP = 0.40             # s: moves the body over the feet at the start, and back at the end
+YAW_TAU = 0.10              # s: smooths the commands
+YAW_K0, YAW_KMIN, YAW_KMAX = 2.0, 0.8, 4.0      # foot speed / (yaw rate x half track width); 2 = square foot print, sliding
+YAW_KI = 2.0                # 1/s
+YAW_VX = 1.0                # foot speed / forward speed in curves
+YAW_UMAX = 0.45             # m/s
+YAW_HOME = 0.12             # share per 20 ms step
+YAW_XC = -0.025             # m: feet this much further forward while stepping (the centre of mass is not in the middle)
+YAW_LIFT_R = 0.030          # m: lift of the rear feet
+YAW_NEAR = 0.004            # m: a foot this close to the standing pose does not step again when the turn ends
+# 6. Lying down: feet drawn in under the raised knees until the belly carries the robot (servos at ~7 % of their limit).
+LIE_X, LIE_Z = -0.060, -0.015           # m: foot centre relative to the hip when lying
+LIE_T = 2.2                             # s for the way down, and up
 
 
 def wide_step(w: float, active: bool, dt: float) -> float:
@@ -233,6 +261,98 @@ class RearLift:
                 i = 6 + 3 * k
                 out[i + 1], out[i + 2] = ik(x + self.g * (LIFT_SX - 1.0) * (x - self.mean[k]), z + self.g * LIFT_A * self.s[k])
         return out
+
+
+class TurnShoulder:
+    """Shoulder swing of the policy enlarged while turning (TURN_*)."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.gain, self.wf, self.mean = TURN_G0, 0.0, [0.0] * 4
+
+    def step(self, tgt12, wz_cmd: float, wz: float, active: bool, dt: float) -> np.ndarray:
+        if not active or abs(wz_cmd) < TURN_WZ:
+            self.reset()
+            return tgt12
+        out = np.array(tgt12, float)
+        self.wf += dt / (TURN_TAU + dt) * (wz - self.wf)
+        err = 1.0 - self.wf * math.copysign(1.0, wz_cmd) / max(abs(wz_cmd), 0.2)
+        self.gain = min(max(self.gain + TURN_KI * min(max(err, -1.0), 1.0) * dt, TURN_GMIN), TURN_GMAX)
+        for i in range(4):
+            sh = out[3 * i]
+            self.mean[i] += LIFT_MEAN * (sh - self.mean[i])
+            out[3 * i] = self.mean[i] + self.gain * (sh - self.mean[i])
+        return out
+
+
+class YawGait:
+    """Turning with locked shoulders (YAW_*): a trot out of the standing pose, on top of StandVmc. Diagonal legs work in
+    pairs. Turning left, FL and RR are lifted, tucked and set down closer to the middle of the body while FR and RL push
+    outwards on the ground; then the pairs swap. A forward speed can be added (curves)."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.on, self.ph, self.amp = False, 0.0, 0.0
+        self.vx, self.wz, self.kw, self.wf = 0.0, 0.0, YAW_K0, 0.0
+        self.x = np.zeros(4)            # foot offset now
+        self.x_sw = np.zeros(4)         # offset at lift-off
+        self.sw = [False] * 4
+
+    def step(self, vx: float, wz: float, gyro_z: float, vmc: StandVmc, dt: float):
+        """-> (dx, up) for StandVmc.step. Commands of 0 let it finish the step and end in the standing pose (on = False)."""
+        go = abs(wz) >= TURN_WZ or abs(vx) > 0.02
+        if not self.on:
+            if not go:
+                return None, None
+            self.reset()
+            self.on, self.ph = True, 0.0 if wz >= 0.0 else 0.5      # first the pair that moves inwards
+        a = dt / (YAW_TAU + dt)
+        self.vx += a * ((vx if go else 0.0) - self.vx)
+        self.wz += a * ((wz if go else 0.0) - self.wz)
+        self.wf += dt / (TURN_TAU + dt) * (gyro_z - self.wf)
+        if abs(wz) >= TURN_WZ:                  # the feet slip a little: the gyro sets how much more they must move
+            err = 1.0 - self.wf * math.copysign(1.0, wz) / max(abs(wz), 0.2)
+            self.kw = min(max(self.kw + YAW_KI * min(max(err, -1.0), 1.0) * dt, YAW_KMIN), YAW_KMAX)
+        home = not go and not any(self.sw) and np.abs(self.x).max() < YAW_NEAR     # all feet back: shift the body back
+        self.amp = max(self.amp - dt / YAW_RAMP, 0.0) if home else min(self.amp + dt / YAW_RAMP, 1.0)
+        self.ph = (self.ph + dt / YAW_T) % 1.0
+        up = np.zeros(4)
+        xn, zn = fk(0.0, 0.0)
+        for i in range(4):
+            p = (self.ph - (0.0 if i in (0, 3) else 0.5)) % 1.0
+            u = -self.vx * YAW_VX + self.kw * self.wz * FOOT_Y[i]            # foot speed under the body while it stands
+            u = min(max(u, -YAW_UMAX), YAW_UMAX) if go else 0.0
+            if p < YAW_SWING and (self.sw[i] or (p < 0.1 if go else (p < 0.1 and abs(self.x[i]) >= YAW_NEAR))):
+                if not self.sw[i]:
+                    self.sw[i], self.x_sw[i] = True, self.x[i]
+                s = p / YAW_SWING
+                k = s * s * (3.0 - 2.0 * s)
+                self.x[i] = self.x_sw[i] + (-0.5 * u * (1.0 - YAW_SWING) * YAW_T - self.x_sw[i]) * k
+                up[i] = (YAW_LIFT if i < 2 else YAW_LIFT_R) * math.sin(math.pi * s) ** 2
+                vmc.x0[i] += YAW_HOME * (xn - vmc.x0[i])            # every step ends closer to the standing pose
+                vmc.z0[i] += YAW_HOME * (zn - vmc.z0[i])
+                vmc.lev_x[i] = HIP_X[i] + vmc.x0[i]
+            else:
+                self.sw[i] = False
+                self.x[i] += u * dt
+        if home and self.amp <= 0.0:
+            self.on = False
+            vmc.x0 += self.x                    # nothing jumps: what is left stays in the standing pose
+            self.x[:] = 0.0
+        return self.x + YAW_XC * self.amp, up
+
+
+def lie_targets(k: float) -> np.ndarray:
+    """Joint targets between standing (k = 0) and lying on the belly (k = 1)."""
+    k = min(max(k, 0.0), 1.0)
+    k = k * k * (3.0 - 2.0 * k)
+    x0, z0 = fk(0.0, 0.0)
+    qh, qk = ik(x0 + (LIE_X - x0) * k, z0 + (LIE_Z - z0) * k)
+    return np.array([0.0, qh, qk] * 4)
 
 
 class FeetWatch:
@@ -327,8 +447,8 @@ class StandVmc:
             k = WARP_FAST if self.share.min() < WARP_AIR else WARP_K
             self.warp = min(max(self.warp + k * (e - math.copysign(WARP_DEAD, e)) * dt, -WARP_MAX), WARP_MAX)
 
-    def step(self, g: np.ndarray, w: np.ndarray, dt: float) -> np.ndarray:
-        """One control step -> 12 joint targets."""
+    def step(self, g: np.ndarray, w: np.ndarray, dt: float, dx=None, up=None) -> np.ndarray:
+        """One control step -> 12 joint targets. dx, up [m]: foot offsets forward / upward of a stepping gait (YawGait)."""
         self.wf += dt / (GYRO_TAU + dt) * (np.asarray(w, float) - self.wf)
         self.gf += dt / (GRAV_TAU + dt) * (np.asarray(g, float) - self.gf)
         gx, gy, gz = (float(v) for v in self.gf)
@@ -341,10 +461,13 @@ class StandVmc:
         self.integ -= self.integ.mean()
         dz = self.integ + KP * e + KD * de
         dz = np.clip(dz - dz.mean() + self.warp * np.array(WARP), -Z_MAX, Z_MAX)
+        xf = self.x0 if dx is None else self.x0 + dx
+        low = [-math.sqrt(max(REACH_MAX ** 2 - float(x) ** 2, 1e-4)) for x in xf]
+        dz = dz + max(0.0, max(low[i] - (self.z0[i] + dz[i]) for i in range(4)))
         self.dz = dz
         out = np.zeros(12)
         for i in range(4):
-            qh, qk = ik(self.x0[i], self.z0[i] + dz[i])
+            qh, qk = ik(xf[i], self.z0[i] + dz[i] + (0.0 if up is None else up[i]))
             out[3 * i] = self.q_sh[i]
             out[3 * i + 1] = min(max(qh, HIP_LO), HIP_HI)
             out[3 * i + 2] = min(max(qk, KNEE_LO), KNEE_HI)

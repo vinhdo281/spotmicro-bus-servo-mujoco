@@ -47,6 +47,7 @@ from .spotmicro_cfg import (
 from .recover_expert import expert_action_from_obs
 from . import biped_ref
 from . import vmc as vmc_ref
+from .walk_layers import WalkLayers
 
 FOOT_RADIUS = 0.0160
 H_STAND = 0.1864
@@ -241,6 +242,8 @@ class SpotMicroWalkEnvCfg(DirectRLEnvCfg):
     # to before on the flat plane), and the terrain level follows a no-fall + distance curriculum.
     roll_level: float = 0.0      # extra -roll_level * g_y^2 while upright: keep the body level in roll on side slopes
     walk_level: bool = False     # VMC-style roll levelling layer after the policy (vmc.WalkLevel): left/right leg lengths
+    layers: bool = False         # sim_panel's layers after the policy: rear lift, shoulder turning, wide stance (walk_layers.py)
+    tgt_smooth: float = 0.0      # -tgt_smooth * |2nd difference of the final servo targets|^2 (after all layers), upright only
     stumble_coef: float = 0.0    # -stumble_coef per lower leg pushed mostly sideways (toe hitting a step edge)
 
 
@@ -605,6 +608,9 @@ class SpotMicroWalkEnv(SpotMicroBaseEnv):
         self._wl_D = torch.zeros(self.num_envs, device=self.device)
         self._wl_sign = torch.tensor(vmc_ref.WL_SIGN, device=self.device)
         self._hip_idx = torch.tensor((1, 4, 7, 10), dtype=torch.long, device=self.device)
+        self._layers = WalkLayers(self.num_envs, self.device) if cfg.layers else None
+        self._tgt1 = torch.zeros((self.num_envs, 12), device=self.device)       # final servo targets one / two steps ago
+        self._tgt2 = torch.zeros((self.num_envs, 12), device=self.device)
 
     def _walk_level(self, raw_target: torch.Tensor, grav: torch.Tensor, up_val: torch.Tensor,
                     exp_on: torch.Tensor | None) -> torch.Tensor:
@@ -746,6 +752,13 @@ class SpotMicroWalkEnv(SpotMicroBaseEnv):
             raw_target[lock_mask.unsqueeze(1) & self._shoulder_mask.unsqueeze(0)] = 0.0
         if self.cfg.walk_level:                # roll levelling layer (firmware / MuJoCo apply the same after the policy)
             raw_target = self._walk_level(raw_target, grav, up_val, exp_on)
+        if self._layers is not None:           # rear lift, shoulder turning, wide stance: same order as sim_panel
+            driving = (self._jump_flag == 0.0) & (self._jump_since >= 1.2)
+            if exp_on is not None:
+                driving &= ~exp_on
+            raw_target = self._layers.step(raw_target, self._commands[:, 0], self._commands[:, 2],
+                                           self._robot.data.root_ang_vel_b[:, 2], up_val, driving, self.step_dt)
+        self._tgt2, self._tgt1 = self._tgt1, self._target_pos.clone()
 
         # Servo speed limit (6.0 rad/s -> max 0.12 rad per 20ms step) + mechanical joint limits
         self._target_pos = torch.clamp(
@@ -807,6 +820,8 @@ class SpotMicroWalkEnv(SpotMicroBaseEnv):
         core_obs = self._build_noisy_core_obs()
         if self.cfg.act_filter < 1.0:          # the policy (and the recovery expert) see the filter state
             core_obs[:, 33:45] = self._act_f
+        if self._layers is not None:           # the policy does not see the wide-stance offset
+            core_obs[:, 9:21] -= self._layers.offset()
         actor_obs = torch.cat([core_obs, self._jump_flag.unsqueeze(1)], dim=-1)
         self._last_actor_obs = actor_obs
         critic_obs = self._build_critic_obs(extra=self._jump_flag.unsqueeze(1))
@@ -822,6 +837,8 @@ class SpotMicroWalkEnv(SpotMicroBaseEnv):
         qd = self._robot.data.joint_vel[:, self._joint_ids]
         tau = self._robot.data.applied_torque[:, self._joint_ids]
         da = self._actions - self._prev_actions
+        if self._layers is not None:        # posture rewards judge the policy, not the constant wide stance
+            q = q - self._layers.offset()
 
         up = (-grav[:, 2]).clamp(-1.0, 1.0)
         is_upright = (up > 0.85).float()
@@ -1135,6 +1152,8 @@ class SpotMicroWalkEnv(SpotMicroBaseEnv):
         )
         if self.cfg.smooth_coef > 0.0:      # anti-jitter: smooth raw commands while the policy drives (upright)
             total = total - is_upright * self.cfg.smooth_coef * (0.5 * (da ** 2).sum(dim=-1) + 1.0 * (dda ** 2).sum(dim=-1))
+        if self.cfg.tgt_smooth > 0.0:       # the servos' own command must be smooth, whatever the layers add
+            total = total - is_upright * self.cfg.tgt_smooth * ((self._target_pos - 2.0 * self._tgt1 + self._tgt2) ** 2).sum(dim=-1)
         if self.cfg.roll_level > 0.0:       # body level in roll (side slopes / bumps), walking and standing
             total = total - is_upright * self.cfg.roll_level * grav[:, 1] ** 2
         if self.cfg.stumble_coef > 0.0:     # toe pushed sideways much harder than down = hitting a step edge
@@ -1271,6 +1290,10 @@ class SpotMicroWalkEnv(SpotMicroBaseEnv):
         self._wl_gyf[env_ids] = 0.0
         self._wl_int[env_ids] = 0.0
         self._wl_D[env_ids] = 0.0
+        if self._layers is not None:
+            self._layers.reset(env_ids)
+        self._tgt1[env_ids] = self._target_pos[env_ids]
+        self._tgt2[env_ids] = self._target_pos[env_ids]
         self._hold_yaw_ref[env_ids] = yaw
         self._was_hold_yaw[env_ids] = False
         self._hh_active[env_ids] = False
