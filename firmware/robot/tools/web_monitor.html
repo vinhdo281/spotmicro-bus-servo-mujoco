@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dogrobot – đo đáp ứng board</title>
+<style>
+:root{color-scheme:dark;--page:#0f0f0f;--surface:#191919;--line:#2e2e2e;--text:#efefef;--muted:#9c9c9c;
+  --s1:#338ced;--s2:#e76624;--s3:#00a888;--good:#0aac23;--warn:#d28e05;--bad:#eb6263}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--text);font:14px/1.45 system-ui,sans-serif;padding:16px;max-width:1200px;margin-inline:auto}
+h1{font-size:19px;margin:0}
+h2{font-size:13px;color:var(--muted);margin:20px 0 8px;font-weight:600}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.pill{border:1px solid var(--line);border-radius:99px;padding:3px 10px;background:var(--surface)}
+.banner{margin-top:12px;border:1px solid var(--warn);border-radius:8px;padding:10px 12px;display:none}
+.grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.card .k{color:var(--muted);font-size:12px}
+.card .v{font-size:24px;font-weight:600;margin:2px 0}
+.card .v small{font-size:13px;color:var(--muted);font-weight:400}
+.card .n{font-size:12px;color:var(--muted)}
+.tag{font-size:12px}
+.tag.good::before{content:"● ";color:var(--good)}
+.tag.warn::before{content:"▲ ";color:var(--warn)}
+.tag.bad::before{content:"■ ";color:var(--bad)}
+.row{display:grid;gap:12px;grid-template-columns:minmax(0,1fr) 260px;align-items:start}
+@media(max-width:760px){.row{grid-template-columns:1fr}}
+.legend{display:flex;gap:14px;font-size:12px;margin-bottom:6px;flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+svg{display:block;width:100%;height:220px}
+svg text{fill:var(--muted);font-size:11px}
+#tip{position:fixed;display:none;background:#000;border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;pointer-events:none;white-space:pre}
+#screen{width:100%;aspect-ratio:1;image-rendering:pixelated;background:#000;border-radius:6px;display:block}
+button{background:#242424;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer;font:inherit}
+button:hover{border-color:var(--muted)}
+button.stop{border-color:var(--bad)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid var(--line);padding:3px 8px;text-align:right}
+details{margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Dogrobot · đo đáp ứng board</h1>
+  <span class="pill" id="conn">đang kết nối…</span>
+  <span class="pill" id="info"></span>
+</header>
+<div class="banner" id="banner"></div>
+
+<div id="live">
+<h2>Vòng điều khiển (mục tiêu 50 Hz = 20 ms)</h2>
+<div class="grid" id="ctl"></div>
+
+<h2>Đỉnh trong mỗi giây, 2 phút gần nhất (ms)</h2>
+<div class="row">
+  <div class="card">
+    <div class="legend">
+      <span><i style="background:var(--s1)"></i>Việc trong một nhịp</span>
+      <span><i style="background:var(--s2)"></i>Khoảng hở vòng lặp lớn nhất</span>
+      <span><i style="background:var(--s3)"></i>Chạy mạng PPO</span>
+    </div>
+    <svg id="chart"></svg>
+    <details><summary>Bảng số (10 mẫu cuối)</summary><table id="table"></table></details>
+  </div>
+  <div class="card">
+    <div class="k">Ảnh khung hình trong RAM (đúng cái đẩy ra ST7789)</div>
+    <img id="screen" alt="chưa chụp">
+    <div class="btns" style="margin-top:8px">
+      <button onclick="post('shot')">Chụp</button>
+      <label><input type="checkbox" id="auto"> tự chụp 3 s</label>
+    </div>
+  </div>
+</div>
+
+<h2>Mạng PPO · màn hình</h2>
+<div class="grid" id="perf"></div>
+
+<h2>Cảm biến · bus servo · nút</h2>
+<div class="grid" id="io"></div>
+
+<h2>Lệnh (không lệnh nào làm servo quay)</h2>
+<div class="btns">
+  <button onclick="post('style')">Đổi kiểu màn hình</button>
+  <button onclick="post('demo')">Bật/tắt số giả lập</button>
+  <button onclick="post('load')">Bật/tắt tải mạng PPO</button>
+  <button onclick="post('bench')">Đo lại (mạng + màn)</button>
+  <button class="stop" onclick="post('stop')">STOP (nhả lực)</button>
+</div>
+</div>
+<div id="tip"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const STATE = ["IDLE (nhả lực)", "đang đứng dậy", "đứng", "đang chạy mạng", "LỖI"];
+const STYLE = ["A · thẻ", "B · nhìn trên", "C · HUD", "D · nhiều trang"];
+const SERIES = [["work", "--s1", "việc/nhịp"], ["loop", "--s2", "hở vòng lặp"], ["infer", "--s3", "mạng PPO"]];
+let hist = [], shot = 0, lastAuto = 0;
+
+const post = n => fetch("/cmd/" + n, {method: "POST", headers: {"X-Monitor": "1"}});
+const ms = us => (us / 1000).toFixed(us < 10000 ? 2 : 1);
+const card = (k, v, unit = "", note = "", tag) =>
+  `<div class="card"><div class="k">${k}</div><div class="v">${v} <small>${unit}</small></div>` +
+  (tag ? `<div class="tag ${tag[0]}">${tag[1]}</div>` : "") + `<div class="n">${note}</div></div>`;
+const grade = (x, good, warn) => x <= good ? ["good", "đạt"] : x <= warn ? ["warn", "sát ngưỡng"] : ["bad", "quá ngưỡng"];
+const reset = f => f & 1 << 29 ? "watchdog (bị treo)" : f & 1 << 28 ? "phần mềm / vừa nạp" : f & 1 << 27 ? "cấp nguồn" : "chân RESET";
+
+function render(d) {
+  $("info").textContent = `${(d.cpuHz / 1e6).toFixed(0)} MHz · chạy ${(d.uptimeMs / 1000).toFixed(0)} s · ${STATE[d.state] || d.state} · reset do ${reset(d.resetFlags)}`;
+  const notes = [];
+  if (d.demo) notes.push("Màn TFT đang hiện SỐ GIẢ LẬP (chưa có IMU/servo).");
+  if (d.load) notes.push("Đang tạo tải: chạy mạng PPO mỗi nhịp để đo thời gian, kết quả không gửi tới servo.");
+  if (!d.imuOk) notes.push("Không thấy MPU6500.");
+  if (d.servoSeen < 12) notes.push(`Mới thấy ${d.servoSeen}/12 servo, nên thời gian bus chưa phản ánh robot thật.`);
+  $("banner").style.display = notes.length ? "block" : "none";
+  $("banner").innerHTML = notes.join("<br>");
+
+  $("ctl").innerHTML =
+    card("Tần số nhịp", d.tickHz, "Hz", "", Math.abs(d.tickHz - 50) <= 1 ? ["good", "đạt"] : ["bad", "lệch"]) +
+    card("Chu kỳ nhịp lớn nhất", ms(d.tickMaxUs), "ms", `nhỏ nhất ${ms(d.tickMinUs)} ms`, grade(d.tickMaxUs, 21000, 25000)) +
+    card("Việc trong một nhịp", ms(d.workMaxUs), "ms", "đỉnh / ngân sách 20 ms", grade(d.workMaxUs, 10000, 18000)) +
+    card("Khoảng hở vòng lặp", ms(d.loopMaxUs), "ms", "lâu nhất không phục vụ được nút, USB, bus") +
+    card("Số nhịp bị trễ > 5 ms", d.overruns, "", "cộng dồn từ lúc bật", d.overruns ? ["warn", "có trễ"] : ["good", "không trễ"]);
+
+  const total = d.benchRender.reduce((a, b) => Math.max(a, b), 0);
+  $("perf").innerHTML =
+    card("Chạy mạng PPO", ms(d.inferUs), "ms", `đo 50 lần: ${ms(d.inferMinUs)}–${ms(d.inferMaxUs)} ms · ${d.params.toLocaleString("vi")} tham số`) +
+    card("Tự kiểm tra mạng", d.selfTestErr.toFixed(4), "", "sai số so với bản float", d.params ? grade(d.selfTestErr, 0.05, 0.08) : null) +
+    d.benchRender.map((v, i) => card(`Vẽ kiểu ${STYLE[i]}`, ms(v), "ms", i === d.style ? "đang hiển thị" : "")).join("") +
+    card("Đẩy cả khung qua SPI", ms(d.benchPushUs), "ms", "240×240, 16 bit") +
+    card("Một dải 8 dòng", ms(d.chunkMaxUs), "ms", "phần chặn vòng lặp mỗi lần", grade(d.chunkMaxUs, 3000, 6000)) +
+    card("Khung hình", d.fps, "fps", `giới hạn 5 fps · tối đa lý thuyết ${total + d.benchPushUs ? (1e6 / (total + d.benchPushUs)).toFixed(0) : "–"} fps`);
+
+  const g = a => a.map(x => x.toFixed(2)).join("  ");
+  $("io").innerHTML =
+    card("Đọc IMU", d.imuOk ? ms(d.imuReadUs) : "–", "ms", d.imuOk ? `g = ${g(d.grav)}<br>gyro = ${g(d.gyro)}` : "chưa cắm MPU6500") +
+    card("Servo trả lời", `${d.servoSeen}/12`, "", `đọc được ${d.busReads} · hết giờ ${d.busTimeouts}`) +
+    card("Nút KEY (PA0)", d.keyDown ? "NHẤN" : "nhả") +
+    card("Nút E-STOP (PB12)", d.stopDown ? "NHẤN" : "nhả") +
+    card("Kiểu màn hình", STYLE[d.style] || d.style);
+}
+
+function chart() {
+  const svg = $("chart"), w = svg.clientWidth || 600, h = 220, L = 34, B = 18, T = 6;
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  // boi so cua 20 de 4 vach chia deu ra so chan
+  const top = Math.max(20, Math.ceil(Math.max(0, ...hist.flatMap(p => SERIES.map(s => p[s[0]]))) / 20) * 20);
+  const x = i => L + (w - L - 6) * i / 119, y = v => T + (h - T - B) * (1 - v / top);
+  let out = "";
+  for (let k = 0; k <= 4; k++) {
+    const v = top * k / 4;
+    out += `<line x1="${L}" x2="${w - 6}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${+v.toFixed(2)}</text>`;
+  }
+  out += `<text x="${L}" y="${h - 4}">← 2 phút</text><text x="${w - 6}" y="${h - 4}" text-anchor="end">mới nhất</text>`;
+  const off = 120 - hist.length;
+  for (const [key, col] of SERIES)
+    out += `<polyline fill="none" stroke="var(${col})" stroke-width="2" points="${hist.map((p, i) => `${x(i + off)},${y(p[key])}`).join(" ")}"/>`;
+  svg.innerHTML = out + `<line id="cross" y1="${T}" y2="${h - B}" stroke="var(--muted)" style="display:none"/>`;
+  svg.onmousemove = e => {
+    const r = svg.getBoundingClientRect(), i = Math.round((e.clientX - r.left - L) / (w - L - 6) * 119) - off;
+    if (!hist[i]) return leave();
+    const c = $("cross"), t = $("tip");
+    c.style.display = ""; c.setAttribute("x1", x(i + off)); c.setAttribute("x2", x(i + off));
+    t.style.display = "block"; t.style.left = Math.min(e.clientX + 12, innerWidth - 170) + "px"; t.style.top = e.clientY + 12 + "px";
+    t.textContent = `t = ${hist[i].up.toFixed(0)} s\n` + SERIES.map(s => `${s[2]}: ${hist[i][s[0]].toFixed(2)} ms`).join("\n");
+  };
+  const leave = () => { $("tip").style.display = "none"; const c = $("cross"); if (c) c.style.display = "none"; };
+  svg.onmouseleave = leave;
+  $("table").innerHTML = "<tr><th>t (s)</th>" + SERIES.map(s => `<th>${s[2]} (ms)</th>`).join("") + "</tr>" +
+    hist.slice(-10).map(p => `<tr><td>${p.up.toFixed(0)}</td>` + SERIES.map(s => `<td>${p[s[0]].toFixed(2)}</td>`).join("") + "</tr>").join("");
+}
+
+let first = true;
+async function tick() {
+  try {
+    const r = await (await fetch("/data")).json();
+    const ok = !!r.data;
+    $("conn").innerHTML = ok ? '<span class="tag good">đang đọc board</span>' : '<span class="tag bad">chưa đọc được board</span>';
+    $("live").style.opacity = ok ? 1 : .35;
+    if (ok) {
+      render(r.data); hist = r.history; chart();
+      if (first && r.data.uptimeMs > 7000) { first = false; post("shot"); }
+      if ($("auto").checked && Date.now() - lastAuto > 3000) { lastAuto = Date.now(); post("shot"); }
+    } else {
+      $("info").textContent = ""; $("banner").style.display = "block"; $("banner").textContent = r.error || "";
+    }
+    if (r.shot !== shot) { shot = r.shot; $("screen").src = "/screen.png?" + shot; }
+  } catch (e) {
+    $("conn").innerHTML = '<span class="tag bad">mất server</span>';
+  }
+  setTimeout(tick, 400);
+}
+tick();
+</script>
+</body>
+</html>

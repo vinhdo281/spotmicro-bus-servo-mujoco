@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>Hiệu chỉnh chân sau trái</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#14171c;--card:#1d2229;--line:#2c333d;--tx:#e6e9ee;--mut:#8b95a3;--ok:#4cc38a;--bad:#ef5b5b;--acc:#5aa9ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,Segoe UI,sans-serif}
+header{display:flex;gap:14px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:17px;margin:0;font-weight:600}.pill{padding:2px 10px;border-radius:99px;font-size:12px;background:#333;color:var(--mut)}
+.pill.on{background:#16382a;color:var(--ok)}.pill.off{background:#3d1b1b;color:var(--bad)}
+main{max-width:1100px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}@media(max-width:800px){.row{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h2{font-size:14px;margin:0 0 2px}.sub{color:var(--mut);font-size:12px;margin-bottom:8px}
+.big{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}.big small{font-size:13px;color:var(--mut);font-weight:400}
+.bar{height:8px;background:#0e1115;border-radius:4px;position:relative;margin:10px 0}
+.bar i{position:absolute;top:-3px;width:3px;height:14px;background:var(--acc);border-radius:2px;transform:translateX(-1px)}
+.bar b{position:absolute;left:50%;top:-3px;width:1px;height:14px;background:var(--mut)}
+.kv{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;margin:2px 0}.kv span:last-child{color:var(--tx);font-variant-numeric:tabular-nums}
+button{background:#2a313b;color:var(--tx);border:1px solid #3a4350;border-radius:6px;padding:6px 11px;cursor:pointer;font:inherit}
+button:hover{background:#343d49}button.pri{background:#1f4f86;border-color:#2c6cb3}button.warn{background:#6b2424;border-color:#933}
+button:disabled{opacity:.45;cursor:default}.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+input{background:#0e1115;border:1px solid var(--line);color:var(--tx);border-radius:6px;padding:6px 8px;width:70px;font:inherit}
+ol{margin:6px 0 0 18px;padding:0;color:var(--mut)}ol b{color:var(--tx);font-weight:600}
+pre{margin:0;background:#0e1115;border:1px solid var(--line);border-radius:8px;padding:10px;height:230px;overflow:auto;font:12px/1.5 Consolas,monospace;white-space:pre-wrap}
+.pose{background:#10151b;border-left:3px solid var(--acc);padding:6px 9px;margin:8px 0;font-size:12px;color:var(--mut)}.pose b{color:var(--tx)}.mut{color:var(--mut);font-size:12px}.sl{margin:10px 0 4px}.sl input[type=range]{width:100%;padding:0;margin:6px 0 0}.scale{display:flex;justify-content:space-between;color:var(--mut);font-size:11px}
+.note{background:#3a2f12;border:1px solid #6b5518;color:#f0d98a;border-radius:8px;padding:8px 12px;font-size:13px}
+</style></head><body>
+<header><h1>Hiệu chỉnh mốc 0 chân sau trái</h1><span id="conn" class="pill off">chưa kết nối</span><span id="fresh" class="pill"></span>
+<span style="flex:1"></span><button class="warn" onclick="cmd('free')">NHẢ LỰC</button></header>
+<main>
+<div class="note">Kê chân lên giá, không chạm đất. Bấm <b>NHẢ LỰC</b> bất kỳ lúc nào, hoặc nút KEY trên mạch.
+Đóng Serial Monitor trước khi mở trang này.</div>
+<div class="row" id="cards"></div>
+<div class="card" id="jogcard"><h2>Chế độ jog + căn 0° theo phương ngang</h2>
+<div class="sub">Chọn servo, giữ nút (hoặc phím ← → / A D) để nhích liên tục theo bước đã chọn. Phím [ ] đổi bước.</div>
+<div class="btns" id="jsel"></div>
+<div class="big" style="margin:8px 0"><span id="jdeg">--</span><small> ° hiện tại (<span id="jpos">--</span> xung)</small></div>
+<div class="btns">
+<button id="jm" class="pri" style="min-width:110px;font-size:18px">◄ −</button>
+<button id="jp" class="pri" style="min-width:110px;font-size:18px">+ ►</button>
+<span class="mut">Bước</span><select id="jstep"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option><option>5</option></select><span class="mut">° mỗi nhịp (6 nhịp/giây khi giữ)</span>
+<button onclick="cmd('free '+jsv)">Nhả lực khớp này</button></div>
+<div class="pose"><b>Căn 0° theo phương ngang:</b> nhích khớp tới khi thanh nối (đùi / cẳng chân / trục khớp) nằm <b>NGANG</b>, kiểm bằng thước thủy hoặc app đo góc trên điện thoại. Rồi nhập góc của vị trí này (thường 0) và bấm đặt: xung hiện tại sẽ được coi là góc đó.
+Góc dương theo chiều dương của khớp (xem mô tả chiều trên thẻ). Giới hạn góc của gối (−40°) tính theo mốc 0 mới.</div>
+<div class="btns"><span class="mut">Vị trí hiện tại là</span><input id="jat" value="0" style="width:64px">°<span class="mut">so với phương ngang</span>
+<button class="pri" onclick="setAt()">Đặt mốc 0 tại đây</button></div></div>
+<div class="card"><h2>Các bước</h2>
+<div style="margin-bottom:8px;color:var(--mut)"><b style="color:var(--tx)">Chế độ từng servo:</b> mỗi thẻ ở trên có đủ nút riêng (nhả lực, lấy mốc 0, về mốc 0, đi tới góc, nhập xung, nhích). Chỉ servo đó bị động tới, các servo khác giữ nguyên (đang nhả thì vẫn nhả). Làm lần lượt vai, hông, gối.</div>
+<ol><li><b>Nhả lực</b>, dùng tay đặt chân vào <b>tư thế chuẩn</b>: chân thẳng đứng nhìn từ trước; đùi ngả ra <b>sau 44°</b>; cẳng chân chĩa ra <b>trước 43°</b>; gối gập ≈92°; bàn chân ngay dưới khớp hông.</li>
+<li><b>Thử chiều</b> từng khớp bằng nút nhích (±5°). Sai chiều thì bấm <b>Đảo chiều</b> của khớp đó.</li>
+<li>Nhả lực, đặt lại tư thế chuẩn, bấm <b>Lấy mốc 0</b>. Rồi <b>Về mốc 0</b> để nhìn lại.</li>
+<li>Bấm <b>Lấy dòng dán sang robot</b>, chép vào Serial Monitor của firmware/robot, rồi gõ <code>save</code>.</li></ol>
+<div class="btns"><button class="pri" onclick="cmd('zero')">Lấy mốc 0 (cả 3 khớp)</button>
+<button onclick="cmd('home')">Về mốc 0</button>
+<span style="color:var(--mut)">Tới góc:</span><input id="q0" value="0"><input id="q1" value="0"><input id="q2" value="0">
+<button onclick="goQ()">Đi</button>
+<button class="pri" onclick="show()">Lấy dòng dán sang robot</button></div></div>
+<div class="card" id="outcard" style="display:none"><h2>Dán vào Serial Monitor của firmware/robot</h2><pre id="out" style="height:auto"></pre>
+<div class="btns"><button onclick="copyOut()">Sao chép</button></div></div>
+<div class="card"><h2>Nhật ký</h2><pre id="log"></pre></div>
+</main>
+<script>
+const NAMES=[["Vai","ID 1 (khớp 6)"],["Hông (đùi)","ID 2 (khớp 7)"],["Gối","ID 3 (khớp 8)"]];
+const LIM=[[-135,135],[-135,135],[-40,135]];   // gioi han goc: goi khong qua -40 do (khop voi firmware)
+const PLUS=["+ = chân sang TRÁI robot","+ = đùi quay ra SAU","+ = bàn chân hạ xuống (− = nhấc lên)"];
+const POSE=["Chân thẳng đứng khi nhìn từ phía trước (không nghiêng ra ngoài/vào trong).","Đùi ngả ra SAU 44° so với phương thẳng đứng.","Cẳng chân chĩa ra TRƯỚC 43° so với phương thẳng đứng (gối gập ≈92°); bàn chân ngay dưới khớp hông."];
+document.getElementById("cards").innerHTML=NAMES.map((n,i)=>`<div class="card"><h2>${n[0]}</h2><div class="sub">${n[1]} · ${PLUS[i]} · giới hạn ${LIM[i][0]}°..+${LIM[i][1]}°</div>
+<div class="big"><span id="deg${i}">--</span><small> ° từ mốc 0</small></div>
+<div class="bar"><b></b><i id="pin${i}" style="left:50%"></i></div>
+<div class="kv"><span>Xung hiện tại</span><span id="pos${i}">--</span></div>
+<div class="kv"><span>Xung mốc 0</span><span id="zero${i}">--</span></div>
+<div class="kv"><span>Chiều (dir)</span><span id="dir${i}">--</span></div>
+<div class="pose"><b>Tư thế khớp này:</b> ${POSE[i]}</div>
+<div class="btns"><button class="pri" onclick="cmd('zero ${i+1}')">Lấy mốc 0 khớp này</button><button onclick="cmd('free ${i+1}')">Nhả lực khớp này</button><button onclick="cmd('home ${i+1}')">Về mốc 0</button></div>
+<div class="sl"><div class="kv"><span>Thanh trượt: kéo rồi thả = servo đi tới góc</span><span><b id="sv${i}">0.0</b>°</span></div><input type="range" id="sl${i}" min="${LIM[i][0]}" max="${LIM[i][1]}" step="0.5" value="0" oninput="slIn(${i})" onchange="slGo(${i})"><div class="scale"><span>${LIM[i][0]}°</span><span>0</span><span>+${LIM[i][1]}°</span></div><div class="btns" style="margin-top:4px"><button onclick="slCur(${i})">= vị trí hiện tại</button><button onclick="slZero(${i})">0°</button><label class="mut"><input type="checkbox" id="lv${i}" style="width:auto"> gửi liên tục khi kéo (chậm, 4 lần/giây)</label></div></div>
+<div class="btns"><span class="mut">Đi tới</span><input id="g${i}" value="0" style="width:56px">°<button onclick="cmd('go ${i+1} '+document.getElementById('g${i}').value)">Đi</button><span class="mut">Nhập xung mốc 0</span><input id="s${i}" placeholder="500..2500" style="width:80px"><button onclick="cmd('set ${i+1} '+document.getElementById('s${i}').value)">Đặt</button></div>
+<div class="btns"><button onclick="jog(${i+1},-5)">−5°</button><button onclick="jog(${i+1},-1)">−1°</button>
+<button onclick="jog(${i+1},1)">+1°</button><button onclick="jog(${i+1},5)">+5°</button>
+<button onclick="flip(${i+1})">Đảo chiều</button></div></div>`).join("");
+let seq=0,st=null,PER=2000/270;
+async function cmd(c){try{const r=await fetch("/api/cmd",{method:"POST",body:JSON.stringify({cmd:c})});const j=await r.json();if(!j.ok)add("! "+(j.err||"chưa kết nối"))}catch(e){add("! "+e)}}
+function jog(j,d){cmd(`jog ${j} ${d}`)}
+// ---- che do jog ----
+let jsv=1,jtimer=null;
+document.getElementById("jsel").innerHTML=NAMES.map((n,i)=>`<label class="mut" style="font-size:13px;color:var(--tx)"><input type="radio" name="js" value="${i+1}" ${i==0?"checked":""} style="width:auto" onchange="jsv=${i+1}"> ${n[0]} (${n[1]})</label>`).join(" &nbsp; ");
+function jstep(){return +document.getElementById("jstep").value}
+function nudge(sign){cmd(`nudge ${jsv} ${sign*jstep()}`)}
+function holdStart(sign){nudge(sign);clearInterval(jtimer);jtimer=setInterval(()=>nudge(sign),160)}
+function holdStop(){clearInterval(jtimer);jtimer=null}
+for(const[id,sg]of[["jm",-1],["jp",1]]){const b=document.getElementById(id);
+ b.addEventListener("pointerdown",e=>{e.preventDefault();holdStart(sg)});
+ for(const ev of["pointerup","pointerleave","pointercancel"])b.addEventListener(ev,holdStop)}
+let keyHeld=null;
+addEventListener("keydown",e=>{if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&document.activeElement.type!=="radio")return;
+ const k=e.key.toLowerCase();
+ if(k==="arrowleft"||k==="a"){if(keyHeld!==k){keyHeld=k;holdStart(-1)}e.preventDefault()}
+ else if(k==="arrowright"||k==="d"){if(keyHeld!==k){keyHeld=k;holdStart(1)}e.preventDefault()}
+ else if(k==="["||k==="]"){const sel=document.getElementById("jstep");sel.selectedIndex=Math.max(0,Math.min(sel.options.length-1,sel.selectedIndex+(k==="]"?1:-1)))}});
+addEventListener("keyup",e=>{if(keyHeld){keyHeld=null;holdStop()}});
+addEventListener("blur",holdStop);
+function setAt(){const v=parseFloat(document.getElementById("jat").value);if(isNaN(v)||Math.abs(v)>135){add("! nhap goc -135..135");return}
+ if(confirm(`Coi vị trí hiện tại của khớp ${jsv} là ${v}° so với phương ngang (đặt lại mốc 0)?`))cmd(v===0?`zero ${jsv}`:`zero ${jsv} ${v}`)}
+const slLast=[0,0,0];
+function slIn(i){const v=+document.getElementById("sl"+i).value;document.getElementById("sv"+i).textContent=(v>=0?"+":"")+v.toFixed(1);
+ if(document.getElementById("lv"+i).checked&&Date.now()-slLast[i]>250){slLast[i]=Date.now();cmd(`go ${i+1} ${v}`)}}
+function slGo(i){const v=+document.getElementById("sl"+i).value;cmd(`go ${i+1} ${v}`)}
+function slCur(i){if(!st||st.p[i]<0)return;const d=st.d[i]*(st.p[i]-st.z[i])/PER;const v=Math.max(LIM[i][0],Math.min(LIM[i][1],Math.round(d*2)/2));
+ document.getElementById("sl"+i).value=v;slIn(i)}
+function slZero(i){document.getElementById("sl"+i).value=0;slIn(i);slGo(i)}
+function flip(j){if(st)cmd(`dir ${j} ${st.d[j-1]>0?-1:1}`)}
+function goQ(){cmd(`q ${q0.value} ${q1.value} ${q2.value}`)}
+let showing=false,collected=[];
+function show(){showing=true;collected=[];document.getElementById("out").textContent="";cmd("show");setTimeout(()=>{showing=false;
+ const o=collected.filter(l=>/^(map|dir|setzero|save)/.test(l));document.getElementById("out").textContent=o.join("\n");document.getElementById("outcard").style.display=o.length?"":"none"},700)}
+function copyOut(){navigator.clipboard.writeText(document.getElementById("out").textContent)}
+function add(t){const L=document.getElementById("log");L.textContent+=t+"\n";L.scrollTop=L.scrollHeight}
+async function tick(){try{const r=await fetch(`/api/state?since=${seq}`);const j=await r.json();seq=j.seq;
+ const c=document.getElementById("conn");c.textContent=j.connected?"đã kết nối "+j.dev:"chưa kết nối";c.className="pill "+(j.connected?"on":"off");
+ for(const[i,t]of j.log){add(t);if(showing)collected.push(t)}
+ st=j.state;const f=document.getElementById("fresh");
+ if(st.age===null||st.age>1.5){f.textContent="không có dữ liệu";f.className="pill off"}else{f.textContent="dữ liệu "+st.age.toFixed(1)+" s";f.className="pill on"}
+ for(let i=0;i<3;i++){const p=st.p[i],z=st.z[i],d=st.d[i];
+  document.getElementById("zero"+i).textContent=z;if(i+1===jsv){const pp=st.p[i];document.getElementById("jpos").textContent=pp<0?"--":pp;document.getElementById("jdeg").textContent=pp<0?"--":((d*(pp-z)/PER>=0?"+":"")+(d*(pp-z)/PER).toFixed(1))};document.getElementById("dir"+i).textContent=d>0?"+1":"−1";
+  if(p<0){document.getElementById("pos"+i).textContent="không trả lời";document.getElementById("deg"+i).textContent="--";continue}
+  const deg=d*(p-z)/PER;document.getElementById("pos"+i).textContent=p;document.getElementById("deg"+i).textContent=(deg>=0?"+":"")+deg.toFixed(1);
+  document.getElementById("pin"+i).style.left=Math.max(0,Math.min(100,50+deg/135*50))+"%"}
+ }catch(e){document.getElementById("conn").textContent="mất kết nối web";document.getElementById("conn").className="pill off"}
+ setTimeout(tick,200)}
+tick();
+</script></body></html>

@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DogRobot TFT ST7789 - demo giao diện</title>
+<style>
+  body{margin:0;background:#202226;color:#e6e6e6;font:14px/1.45 system-ui,sans-serif;padding:20px}
+  h1{font-size:20px;margin:0 0 4px}
+  p{margin:0 0 14px;color:#a8adb5;max-width:900px}
+  .bar{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:18px;align-items:center}
+  .grp{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+  .grp span{color:#a8adb5;margin-right:4px}
+  button{background:#33363c;color:#e6e6e6;border:1px solid #4a4e56;border-radius:6px;padding:5px 10px;cursor:pointer}
+  button.on{background:#2f6fed;border-color:#2f6fed}
+  .grid{display:flex;flex-wrap:wrap;gap:24px}
+  figure{margin:0}
+  .bezel{background:#000;border:8px solid #0b0b0c;border-radius:10px;display:inline-block;line-height:0;box-shadow:0 4px 18px #0008}
+  canvas{image-rendering:pixelated;cursor:pointer}
+  figcaption{margin-top:8px;max-width:480px}
+  figcaption b{display:block;font-size:15px}
+  figcaption small{color:#a8adb5}
+</style>
+</head>
+<body>
+<h1>DogRobot – demo giao diện màn TFT ST7789</h1>
+<p>Số liệu trên màn là <b>giả lập</b>. Hình được vẽ bằng font 5x7 của Adafruit GFX và màu RGB565. Bấm các tình huống để xem cảnh báo, rồi chọn kiểu A, B, C hoặc D (có thể ghép phần của kiểu này sang kiểu khác).</p>
+<div class="bar">
+  <div class="grp" id="scen"><span>Tình huống:</span></div>
+  <div class="grp" id="size"><span>Màn:</span></div>
+  <div class="grp" id="zoom"><span>Phóng:</span></div>
+</div>
+<div class="grid" id="grid"></div>
+
+<script>
+"use strict";
+const FONT = [0,0,0,0,0,0,0,95,0,0,0,7,0,7,0,20,127,20,127,20,36,42,127,42,18,35,19,8,100,98,54,73,86,32,80,0,8,7,3,0,0,28,34,65,0,0,65,34,28,0,42,28,127,28,42,8,8,62,8,8,0,128,112,48,0,8,8,8,8,8,0,0,96,96,0,32,16,8,4,2,62,81,73,69,62,0,66,127,64,0,114,73,73,73,70,33,65,73,77,51,24,20,18,127,16,39,69,69,69,57,60,74,73,73,49,65,33,17,9,7,54,73,73,73,54,70,73,73,41,30,0,0,20,0,0,0,64,52,0,0,0,8,20,34,65,20,20,20,20,20,0,65,34,20,8,2,1,89,9,6,62,65,93,89,78,124,18,17,18,124,127,73,73,73,54,62,65,65,65,34,127,65,65,65,62,127,73,73,73,65,127,9,9,9,1,62,65,65,81,115,127,8,8,8,127,0,65,127,65,0,32,64,65,63,1,127,8,20,34,65,127,64,64,64,64,127,2,28,2,127,127,4,8,16,127,62,65,65,65,62,127,9,9,9,6,62,65,81,33,94,127,9,25,41,70,38,73,73,73,50,3,1,127,1,3,63,64,64,64,63,31,32,64,32,31,63,64,56,64,63,99,20,8,20,99,3,4,120,4,3,97,89,73,77,67,0,127,65,65,65,2,4,8,16,32,0,65,65,65,127,4,2,1,2,4,64,64,64,64,64,0,3,7,8,0,32,84,84,120,64,127,40,68,68,56,56,68,68,68,40,56,68,68,40,127,56,84,84,84,24,0,8,126,9,2,24,164,164,156,120,127,8,4,4,120,0,68,125,64,0,32,64,64,61,0,127,16,40,68,0,0,65,127,64,0,124,4,120,4,120,124,8,4,4,120,56,68,68,68,56,252,24,36,36,24,24,36,36,24,252,124,8,4,4,8,72,84,84,84,36,4,4,63,68,36,60,64,64,32,124,28,32,64,32,28,60,64,48,64,60,68,40,16,40,68,76,144,144,144,124,68,100,84,76,68,0,8,54,65,0,0,0,119,0,0,0,65,54,8,0,2,1,2,4,2];   // glcdfont (Adafruit GFX), ASCII 32..126, 5 byte / ký tự
+
+// ---------- lớp vẽ mô phỏng Adafruit_GFX ----------
+function c565(hex){
+  const n = parseInt(hex.slice(1),16);
+  let r = (n>>16)&0xF8, g = (n>>8)&0xFC, b = n&0xF8;
+  r |= r>>5; g |= g>>6; b |= b>>5;
+  return `rgb(${r},${g},${b})`;
+}
+class GFX{
+  constructor(cv){ this.cv = cv; this.x = cv.getContext('2d'); }
+  get W(){ return this.cv.width; }
+  get H(){ return this.cv.height; }
+  rect(x,y,w,h,c){ if(w<=0||h<=0) return; this.x.fillStyle=c565(c); this.x.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h)); }
+  clear(c){ this.rect(0,0,this.W,this.H,c); }
+  px(x,y,c){ this.rect(x,y,1,1,c); }
+  frame(x,y,w,h,c){ this.rect(x,y,w,1,c); this.rect(x,y+h-1,w,1,c); this.rect(x,y,1,h,c); this.rect(x+w-1,y,1,h,c); }
+  line(x0,y0,x1,y1,c){
+    x0=Math.round(x0); y0=Math.round(y0); x1=Math.round(x1); y1=Math.round(y1);
+    const dx=Math.abs(x1-x0), dy=-Math.abs(y1-y0), sx=x0<x1?1:-1, sy=y0<y1?1:-1;
+    let e=dx+dy;
+    for(;;){
+      this.px(x0,y0,c);
+      if(x0===x1&&y0===y1) break;
+      const e2=2*e;
+      if(e2>=dy){e+=dy;x0+=sx;}
+      if(e2<=dx){e+=dx;y0+=sy;}
+    }
+  }
+  thick(x0,y0,x1,y1,c){ for(const [a,b] of [[0,0],[1,0],[0,1],[-1,0],[0,-1]]) this.line(x0+a,y0+b,x1+a,y1+b,c); }
+  disc(cx,cy,r,c){ for(let y=-r;y<=r;y++){ const w=Math.floor(Math.sqrt(r*r+r-y*y)); this.rect(cx-w,cy+y,2*w+1,1,c);} }
+  ring(cx,cy,r,c){
+    let x=r,y=0,e=1-r;
+    while(x>=y){
+      for(const [a,b] of [[x,y],[y,x],[-x,y],[-y,x],[x,-y],[y,-x],[-x,-y],[-y,-x]]) this.px(cx+a,cy+b,c);
+      y++;
+      if(e<0) e+=2*y+1; else { x--; e+=2*(y-x)+1; }
+    }
+  }
+  round(x,y,w,h,r,c){
+    for(let i=0;i<h;i++){
+      let d=0; const k = i<r ? r-i-0.5 : (i>=h-r ? i-(h-r)+0.5 : 0);
+      if(k>0) d=Math.round(r-Math.sqrt(Math.max(0,r*r-k*k)));
+      this.rect(x+d,y+i,w-2*d,1,c);
+    }
+  }
+  tri(ax,ay,bx,by,cx,cy,c){
+    const p=[[ax,ay],[bx,by],[cx,cy]].sort((m,n)=>m[1]-n[1]);
+    const ix=(a,b,y)=> b[1]===a[1]?a[0]:a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]);
+    for(let y=p[0][1];y<=p[2][1];y++){
+      const u=ix(p[0],p[2],y), v=y<p[1][1]?ix(p[0],p[1],y):ix(p[1],p[2],y);
+      this.rect(Math.min(u,v),y,Math.abs(u-v)+1,1,c);
+    }
+  }
+  text(s,x,y,c,size=1,bg=null){
+    s=String(s);
+    if(bg) this.rect(x,y,s.length*6*size,8*size,bg);
+    for(let i=0;i<s.length;i++){
+      let k=s.charCodeAt(i)-32; if(k<0||k>94) k=31;
+      for(let col=0;col<5;col++){
+        const bits=FONT[k*5+col];
+        for(let row=0;row<8;row++) if(bits>>row&1) this.rect(x+(i*6+col)*size, y+row*size, size, size, c);
+      }
+    }
+  }
+  tw(s,size=1){ return String(s).length*6*size - size; }
+  ctext(s,cx,y,c,size=1){ this.text(s,Math.round(cx-this.tw(s,size)/2),y,c,size); }
+  rtext(s,rx,y,c,size=1){ this.text(s,rx-this.tw(s,size),y,c,size); }
+}
+
+// ---------- dữ liệu giả lập ----------
+const LEGS=['FL','FR','RL','RR'], JOINTS=['VAI','HONG','GOI'];
+const S={mode:'WALK',volt:8.0,roll:0,pitch:0,yawr:0,vx:0,vy:0,wz:0,hz:50,imu:true,bus:true,wifi:true,up:0,
+  servo:Array.from({length:12},()=>({ang:0,temp:38,load:20,on:true})),hist:[],log:[]};
+let scenario='auto', t=0, scT=0, lastPhase='';
+
+function logEv(m){ S.log.unshift(`${fmtUp(S.up)} ${m}`); S.log.length=Math.min(S.log.length,6); }
+function phase(){
+  if(scenario!=='auto') return scenario;
+  const seq=['walk','lowbat','walk','hot','walk','fall','walk','offline'];
+  return seq[Math.floor(t/9)%seq.length];
+}
+function step(dt){
+  t+=dt; scT+=dt; S.up+=dt;
+  const p=phase();
+  if(p!==lastPhase){ lastPhase=p; scT=0; logEv({walk:'WALK ok',lowbat:'PIN YEU',hot:'SERVO NONG',offline:'MAT SERVO',fall:'NGA -> RECOVER',stand:'STAND',boot:'BOOT'}[p]); }
+  const fallen = p==='fall' && scT<5.5;
+  S.mode = p==='boot'?'CALIB' : p==='stand'?'STAND' : fallen?'RECOVER' : p==='offline'?'FAULT' : 'WALK';
+  const walking=S.mode==='WALK';
+  const vT = p==='lowbat'?6.55 : 7.85;
+  S.volt += (vT-S.volt)*0.12 + (Math.random()-0.5)*0.03;
+  S.vx = walking?0.25+0.12*Math.sin(t*0.5):0;
+  S.vy = walking?0.06*Math.sin(t*0.31):0;
+  S.wz = walking?0.35*Math.sin(t*0.23):0;
+  S.yawr = S.wz*57.3 + (Math.random()-0.5)*3;
+  if(fallen){ const k=Math.max(0,1-scT/5); S.roll=95*k+Math.sin(t*9)*6*k; S.pitch=-28*k+Math.cos(t*7)*8*k; }
+  else { S.roll+=(3.5*Math.sin(t*5.1)*(walking?1:0.1)-S.roll)*0.5; S.pitch+=(2.5*Math.sin(t*4.3)*(walking?1:0.1)+2-S.pitch)*0.5; }
+  S.hz = 50 - (Math.random()<0.1?1:0);
+  S.servo.forEach((s,i)=>{
+    const leg=Math.floor(i/3), j=i%3, gait=walking?Math.sin(t*6+((leg===0||leg===3)?0:Math.PI)):0;
+    s.on = !(p==='offline' && i===8);
+    s.ang = [0,42,-84][j] + gait*[5,14,18][j];
+    const hot = p==='hot' && i===2;
+    const tT = hot?74 : 38+j*4+(leg>1?3:0);
+    s.temp += (tT-s.temp)*(hot?0.09:0.04);
+    const lT = hot?88 : fallen?70 : walking?[22,36,48][j]+14*Math.abs(gait) : [8,18,26][j];
+    s.load += (lT-s.load)*0.3+(Math.random()-0.5)*3;
+  });
+  if(Math.floor(S.up*4)!==Math.floor((S.up-dt)*4)){
+    S.hist.push({r:S.roll,p:S.pitch,v:S.volt,t:maxServo().temp});
+    if(S.hist.length>120) S.hist.shift();
+  }
+}
+
+// ---------- tiện ích ----------
+const OK='#3ddc68', WARN='#ffa530', ERR='#ff4d4d', MUTED='#8a94a6', TXT='#e8ecf2', ACC='#40c4ff';
+const pct=v=>Math.max(0,Math.min(100,Math.round((v-6.4)/(8.4-6.4)*100)));
+const vCol=v=>v<6.8?ERR:v<7.2?WARN:OK;
+const tCol=s=>!s.on?ERR:s.temp>=65?ERR:s.temp>=55?WARN:OK;
+const modeCol=()=>({WALK:OK,STAND:ACC,CALIB:'#ffe14d',RECOVER:WARN,FAULT:ERR}[S.mode]||ACC);
+const sgn=(v,d=0)=>(v>=0||Number(v.toFixed(d))===0?'+':'-')+Math.abs(v).toFixed(d);
+const fmtUp=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
+const maxServo=()=>S.servo.reduce((a,b)=>b.on&&b.temp>a.temp?b:a,S.servo[0]);
+const blink=()=>Math.floor(t*3)%2===0;
+function alertMsg(){
+  const off=S.servo.findIndex(s=>!s.on);
+  if(off>=0) return {m:`MAT SERVO ${LEGS[off/3|0]}-${JOINTS[off%3]}`,c:ERR};
+  if(S.mode==='RECOVER') return {m:'NGA! DANG DUNG DAY',c:WARN};
+  const h=S.servo.findIndex(s=>s.temp>=65);
+  if(h>=0) return {m:`NONG ${LEGS[h/3|0]}-${JOINTS[h%3]} ${S.servo[h].temp.toFixed(0)}C`,c:ERR};
+  if(S.volt<6.8) return {m:'PIN YEU - SAC NGAY',c:ERR};
+  return null;
+}
+function banner(g,y){
+  const a=alertMsg(); if(!a) return false;
+  g.round(2,y,g.W-4,24,4,blink()?a.c:'#3a1010');
+  g.ctext(a.m,g.W/2,y+5,blink()?'#000000':'#ffffff',a.m.length>19?1:2);
+  return true;
+}
+function spark(g,x,y,w,h,key,lo,hi,col){
+  const n=S.hist.length;
+  for(let i=1;i<n;i++){
+    const X=k=>x+Math.round((w-1)*(k+120-n)/119);
+    const Y=v=>y+h-1-Math.round((h-1)*Math.max(0,Math.min(1,(v-lo)/(hi-lo))));
+    g.line(X(i-1),Y(S.hist[i-1][key]),X(i),Y(S.hist[i][key]),col);
+  }
+}
+
+// ---------- A: thẻ số liệu ----------
+function drawA(g){
+  const CARD='#1a212b';
+  g.clear('#0f1419');
+  g.rect(0,0,240,28,modeCol());
+  g.text(S.mode,8,7,'#000000',2);
+  g.rtext(`${S.hz}Hz`,232,6,'#000000'); g.rtext(fmtUp(S.up),232,16,'#000000');
+  g.round(4,32,114,48,5,CARD);
+  g.text('PIN 2S',10,37,MUTED); g.rtext(pct(S.volt)+'%',112,37,vCol(S.volt));
+  g.text(S.volt.toFixed(2)+'V',10,49,vCol(S.volt),2);
+  g.frame(10,69,102,7,'#3a4656'); g.rect(11,70,pct(S.volt),5,vCol(S.volt));
+  g.round(122,32,114,48,5,CARD);
+  [['ROLL',S.roll,38],['PITCH',S.pitch,59]].forEach(([n,v,y])=>{
+    g.text(n,128,y+4,MUTED); g.rtext(sgn(v,1),230,y,Math.abs(v)>25?ERR:Math.abs(v)>10?WARN:TXT,2);
+  });
+  g.round(4,84,232,134,5,CARD);
+  g.text('SERVO C',10,90,MUTED);
+  LEGS.forEach((l,c)=>g.ctext(l,66+c*48,90,ACC));
+  JOINTS.forEach((n,j)=>{
+    const y=103+j*38;
+    g.text(n,10,y+8,MUTED);
+    LEGS.forEach((_,c)=>{
+      const s=S.servo[c*3+j], x=44+c*48, col=tCol(s), bad=col!==OK;
+      g.round(x,y,44,34,4,bad?(col===ERR?'#4a1518':'#4a3210'):'#232c38');
+      g.ctext(s.on?s.temp.toFixed(0):'--',x+22,y+6,bad?col:TXT,2);
+      g.rect(x+4,y+26,36,3,'#0b0f14');
+      if(s.on) g.rect(x+4,y+26,36*Math.min(100,s.load)/100,3,s.load>75?ERR:col);
+    });
+  });
+  if(!banner(g,214)){
+    g.round(4,222,232,16,4,CARD);
+    g.text(`vx${sgn(S.vx,2)} vy${sgn(S.vy,2)} wz${sgn(S.wz,1)}`,9,226,TXT);
+    [['I',S.imu],['B',S.bus],['W',S.wifi]].forEach(([n,ok],i)=>{ g.disc(192+i*16,229,6,ok?OK:ERR); g.text(n,190+i*16,226,'#000000'); });
+  }
+  if(g.H>240){
+    g.round(4,242,232,74,5,CARD);
+    g.text('PIN',10,247,OK); g.text('NHIET MAX',40,247,WARN);
+    g.rtext(maxServo().temp.toFixed(0)+'C',230,247,WARN);
+    spark(g,10,258,220,52,'v',6.4,8.4,OK); spark(g,10,258,220,52,'t',30,80,WARN);
+  }
+}
+
+// ---------- B: chó nhìn từ trên ----------
+function drawB(g){
+  g.clear('#000000');
+  const extra=g.H-240;
+  g.round(4,3,96,20,10,modeCol()); g.ctext(S.mode,52,6,'#000000',2);
+  g.rtext(S.volt.toFixed(1)+'V',206,6,vCol(S.volt),2);
+  g.frame(212,5,22,14,MUTED); g.rect(234,9,2,6,MUTED); g.rect(214,7,18*pct(S.volt)/100,10,vCol(S.volt));
+  const oy=28+Math.round(extra/8);
+  // thân + đầu
+  g.round(92,oy+22,56,128,12,'#1d2530');
+  g.round(104,oy+4,32,22,8,'#2b3646'); g.disc(112,oy+12,2,ACC); g.disc(128,oy+12,2,ACC);
+  // bọt thuỷ thăng bằng
+  const cx=120, cy=oy+86;
+  g.ring(cx,cy,22,'#3a4656'); g.ring(cx,cy,8,'#3a4656'); g.line(cx-22,cy,cx+22,cy,'#2a3442'); g.line(cx,cy-22,cx,cy+22,'#2a3442');
+  const cl=v=>Math.max(-18,Math.min(18,v*1.2));
+  const tilt=Math.max(Math.abs(S.roll),Math.abs(S.pitch));
+  g.disc(Math.round(cx+cl(S.roll)),Math.round(cy+cl(S.pitch)),5,tilt>25?ERR:tilt>10?WARN:OK);
+  g.ctext('R'+sgn(S.roll),cx,oy+114,TXT); g.ctext('P'+sgn(S.pitch),cx,oy+126,TXT);
+  LEGS.forEach((l,i)=>{
+    const left=i%2===0, front=i<2, d=left?-1:1;
+    const sx=120+d*30, sy=oy+(front?40:132);
+    const swing=Math.round((S.servo[i*3+1].ang-42)*0.7);
+    const kx=sx+d*18, ky=sy+swing*0.4|0, fx=kx+d*14, fy=ky+14+swing*0.3|0;
+    const [a,b,c]=[0,1,2].map(j=>S.servo[i*3+j]);
+    g.thick(sx,sy,kx,ky,tCol(b)); g.thick(kx,ky,fx,fy,tCol(c));
+    g.disc(sx,sy,6,tCol(a)); g.disc(kx,ky,5,tCol(b)); g.disc(fx,fy,4,tCol(c));
+    const x=left?3:185, y=oy+(front?6:98);
+    g.text(l,x,y,ACC,2);
+    [a,b,c].forEach((s,j)=>{
+      const yy=y+20+j*10;
+      g.text(['V','H','G'][j],x,yy,MUTED);
+      g.text(s.on?`${s.temp.toFixed(0).padStart(2)}C ${String(Math.round(s.load)).padStart(2)}%`:'MAT!',x+10,yy,tCol(s)===OK?TXT:tCol(s));
+    });
+  });
+  const by=oy+158;
+  if(extra){
+    g.text('LOG',8,by+4,MUTED);
+    S.log.slice(0,4).forEach((m,i)=>g.text(m,8,by+16+i*11,i?MUTED:TXT));
+  }
+  if(!banner(g,g.H-27)){
+    const y=g.H-30;
+    g.rect(0,y,240,1,'#2a3442');
+    g.text(`TIEN ${sgn(S.vx,2)} m/s`,6,y+7,TXT); g.text(`XOAY ${sgn(S.wz,2)} rad/s`,6,y+19,TXT);
+    g.rtext(`${S.hz}Hz  ${fmtUp(S.up)}`,234,y+7,MUTED); g.rtext(`IMU BUS WIFI`,234,y+19,OK);
+  }
+}
+
+// ---------- C: HUD chân trời nhân tạo ----------
+function drawC(g){
+  const hh=g.H-72, cx=120, cy=Math.round(hh/2)+8;
+  const r=S.roll*Math.PI/180, co=Math.cos(r), si=Math.sin(r), off=S.pitch*2.2;
+  g.rect(0,0,240,hh,'#1565c0');
+  // đất: với mỗi cột, tìm đường chân trời
+  for(let x=0;x<240;x++){
+    let y0=0,y1=hh;
+    if(Math.abs(co)>0.02){
+      const yl=cy+(off-(x-cx)*(-si))/co;
+      if(co>0) y0=Math.max(0,Math.min(hh,yl)); else y1=Math.max(0,Math.min(hh,yl));
+    } else if((x-cx)*(-si)<off) y1=0;
+    g.rect(x,y0,1,y1-y0,'#6d4420');
+    if(y0>0&&y0<hh) g.rect(x,y0-1,1,2,'#ffffff');
+  }
+  // thang pitch
+  for(const d of [-20,-10,10,20]){
+    const k=off-d*2.2, ox=cx-k*si, oy=cy+k*co, w=d%20===0?34:20;
+    if(oy>34&&oy<hh-8){
+      g.line(ox-co*w,oy-si*w,ox+co*w,oy+si*w,'#d8e2f0');
+      g.text(Math.abs(d),Math.round(ox+co*(w+4)),Math.round(oy+si*(w+4))-3,'#d8e2f0');
+    }
+  }
+  // ký hiệu thân robot
+  g.rect(cx-52,cy-1,30,3,'#ffe14d'); g.rect(cx+22,cy-1,30,3,'#ffe14d'); g.disc(cx,cy,3,'#ffe14d');
+  // ô thông tin
+  g.rect(0,0,84,26,'#000000'); g.text(S.mode,4,6,modeCol(),2);
+  g.rect(156,0,84,26,'#000000'); g.rtext(S.volt.toFixed(2)+'V',236,6,vCol(S.volt),2);
+  g.rect(0,hh-20,66,20,'#000000'); g.text('R'+sgn(S.roll),4,hh-17,TXT,2);
+  g.rect(174,hh-20,66,20,'#000000'); g.rtext('P'+sgn(S.pitch),236,hh-17,TXT,2);
+  banner(g,32);
+  // dải dưới: 12 servo
+  g.rect(0,hh,240,72,'#000000');
+  S.servo.forEach((s,i)=>{
+    const x=6+i*15+Math.floor(i/3)*6, H=38;
+    g.rect(x,hh+4,11,H,'#1d2530');
+    const k=s.on?Math.max(2,Math.round(H*Math.min(1,(s.temp-20)/60))):H;
+    if(s.on||blink()) g.rect(x,hh+4+H-k,11,k,tCol(s));
+  });
+  LEGS.forEach((l,i)=>g.ctext(l,27+i*51,hh+45,MUTED));
+  g.text(`vx${sgn(S.vx,2)} wz${sgn(S.wz,1)}`,6,hh+60,TXT);
+  const m=maxServo();
+  g.rtext(`MAX ${m.temp.toFixed(0)}C ${S.hz}Hz`,234,hh+60,tCol(m)===OK?MUTED:tCol(m));
+}
+
+// ---------- D: nhiều trang, chữ to ----------
+let page=0, pageT=0;
+function drawD(g){
+  g.clear('#000000');
+  const names=['TONG QUAN','12 SERVO','IMU'];
+  g.text(names[page],6,5,ACC,2);
+  for(let i=0;i<3;i++) i===page?g.disc(202+i*14,12,4,ACC):g.ring(202+i*14,12,4,MUTED);
+  g.rect(0,24,240,1,'#2a3442');
+  if(page===0){
+    g.ctext(S.mode,120,36,modeCol(),4);
+    g.ctext(S.volt.toFixed(2)+'V',120,80,vCol(S.volt),6);
+    g.frame(20,134,200,12,'#3a4656'); g.rect(22,136,196*pct(S.volt)/100,8,vCol(S.volt));
+    const m=maxServo(), on=S.servo.filter(s=>s.on).length;
+    [['NHIET MAX',m.temp.toFixed(0)+' C',tCol(m)],['SERVO',on+'/12',on===12?OK:ERR],['VONG LAP',S.hz+' Hz',OK]].forEach(([n,v,c],i)=>{
+      const y=156+i*22; g.text(n,8,y,MUTED,2); g.rtext(v,232,y,c,2);
+    });
+  } else if(page===1){
+    const rh=g.H>240?21:16, y0=g.H>240?44:28;
+    if(g.H>240) g.text('SERVO        GOC  NHIET  TAI',6,30,MUTED);
+    S.servo.forEach((s,i)=>{
+      const y=y0+i*rh;
+      if(Math.floor(i/3)%2) g.rect(0,y-1,240,rh,'#10161e');
+      const c=tCol(s);
+      g.text(`${LEGS[i/3|0]}-${['V','H','G'][i%3]}`,4,y,c===OK?ACC:c,2);
+      if(!s.on){ g.text('MAT KET NOI',70,y,blink()?ERR:'#5a1c1c',2); return; }
+      g.rtext(sgn(s.ang),112,y,TXT,2);
+      g.rtext(s.temp.toFixed(0)+'C',166,y,c===OK?TXT:c,2);
+      g.rtext(Math.round(s.load)+'%',232,y,s.load>75?ERR:TXT,2);
+    });
+  } else {
+    const chart=(y,h,key,name,v,col)=>{
+      g.text(name,6,y,MUTED,2); g.rtext(sgn(v,1),234,y,col,2);
+      g.frame(4,y+20,232,h,'#2a3442');
+      for(let x=8;x<232;x+=8) g.px(x,y+20+h/2,MUTED);
+      const big=S.hist.some(q=>Math.abs(q[key])>30);
+      spark(g,6,y+22,228,h-4,key,big?-100:-15,big?100:15,col);
+    };
+    const h=g.H>240?90:64;
+    chart(30,h,'r','ROLL',S.roll,OK);
+    chart(30+h+24,h,'p','PITCH',S.pitch,WARN);
+    g.text(`yaw ${sgn(S.yawr)} d/s   vx ${sgn(S.vx,2)}`,6,30+2*h+52,TXT);
+  }
+  if(page===0&&g.H>240){
+    S.log.slice(0,6).forEach((m,i)=>g.text(m,8,228+i*11,i?MUTED:TXT));
+  }
+  banner(g,page===1&&g.H===240?0:g.H-26);   // trang 12 servo: banner đè tiêu đề, không che hàng cuối
+}
+
+// ---------- khung trang ----------
+const STYLES=[
+  ['A. Bảng số liệu (dashboard)','Thấy mọi thứ trên 1 trang: pin, roll/pitch, nhiệt và tải của 12 servo, lệnh đi.',drawA],
+  ['B. Robot nhìn từ trên','Trực quan: chân nào nóng hoặc mất kết nối thì đổi màu ngay trên hình con chó.',drawB],
+  ['C. HUD chân trời nhân tạo','Ưu tiên tư thế thân (roll/pitch). Servo thu gọn thành 12 cột nhiệt.',drawC],
+  ['D. Nhiều trang, chữ to','Đọc được từ xa. Tự đổi trang mỗi 4 giây; bấm vào màn để đổi (trên robot là nút KEY).',drawD],
+];
+const screens=STYLES.map(([name,desc,fn])=>{
+  const f=document.createElement('figure');
+  f.innerHTML=`<div class="bezel"><canvas width="240" height="240"></canvas></div><figcaption><b>${name}</b><small>${desc}</small></figcaption>`;
+  document.getElementById('grid').appendChild(f);
+  const cv=f.querySelector('canvas');
+  return {cv,g:new GFX(cv),fn};
+});
+screens[3].cv.onclick=()=>{ page=(page+1)%3; pageT=0; render(); };
+
+let height=240, zoom=2;
+function applySize(){
+  screens.forEach(s=>{ s.cv.width=240; s.cv.height=height; s.cv.style.width=240*zoom+'px'; s.cv.style.height=height*zoom+'px'; });
+  render();
+}
+function render(){ screens.forEach(s=>s.fn(s.g)); }
+function buttons(id,items,cur,cb){
+  const box=document.getElementById(id);
+  items.forEach(([label,val])=>{
+    const b=document.createElement('button'); b.textContent=label; if(val===cur) b.className='on';
+    b.onclick=()=>{ box.querySelectorAll('button').forEach(x=>x.className=''); b.className='on'; cb(val); };
+    box.appendChild(b);
+  });
+}
+const q=new URLSearchParams(location.search);
+if(q.get('s')) scenario=q.get('s');
+if(q.get('h')==='320') height=320;
+if(q.get('z')) zoom=+q.get('z');
+if(q.get('p')) page=+q.get('p');
+buttons('scen',[['Tự chạy','auto'],['Đi bộ','walk'],['Đứng','stand'],['Calib','boot'],['Pin yếu','lowbat'],['Servo nóng','hot'],['Mất servo','offline'],['Bị ngã','fall']],scenario,v=>{scenario=v; lastPhase='';});
+buttons('size',[['240x240',240],['240x320',320]],height,v=>{height=v; applySize();});
+buttons('zoom',[['1x (đúng pixel)',1],['2x',2],['3x',3]],zoom,v=>{zoom=v; applySize();});
+
+for(let i=0;i<150;i++) step(0.1);   // có sẵn lịch sử để đồ thị không trống
+t=0; scT=0; lastPhase='';
+for(let i=0;i<(+q.get('w')||1);i++) step(0.1);
+applySize();
+setInterval(()=>{
+  step(0.1);
+  pageT+=0.1; if(pageT>4){ pageT=0; page=(page+1)%3; }
+  render();
+},100);
+</script>
+</body>
+</html>

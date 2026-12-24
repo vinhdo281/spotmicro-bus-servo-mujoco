@@ -1,0 +1,212 @@
+<mujoco model="spotmicro_esp32_20kg">
+  <compiler angle="radian" meshdir="meshes" autolimits="true"/>
+  <option timestep="0.002" gravity="0 0 -9.81" integrator="implicitfast"/>
+
+  <visual>
+    <global offwidth="1280" offheight="720"/>
+    <headlight diffuse="0.7 0.7 0.7" ambient="0.35 0.35 0.35" specular="0.1 0.1 0.1"/>
+  </visual>
+
+  <default>
+    <default class="visual">
+      <geom type="mesh" contype="0" conaffinity="0" group="1"/>
+    </default>
+    <default class="collision">
+      <geom contype="1" conaffinity="1" group="3" friction="0.6 0.005 0.0001" rgba="0.8 0.2 0.2 0.35"/>
+    </default>
+    <default class="foot">
+      <geom contype="1" conaffinity="1" group="3" friction="1.0 0.01 0.001" solref="0.015 1.0" solimp="0.9 0.95 0.001" rgba="0.2 0.85 0.3 0.5"/>
+    </default>
+    <default class="servo_20kg">
+      <joint armature="0.004" damping="0.15" frictionloss="0.03" limited="true"/>
+      <!-- Single-axis Serial Bus Servo 20KG: stall torque 20 kg*cm = 1.962 N*m -->
+      <position kp="22.0" kv="0.8" forcerange="-1.962 1.962" inheritrange="1"/>
+    </default>
+  </default>
+
+  <asset>
+    <texture name="grid" type="2d" builtin="checker" width="512" height="512" rgb1=".18 .20 .24" rgb2=".26 .29 .34"/>
+    <material name="grid" texture="grid" texrepeat="20 20" texuniform="true" reflectance="0.15"/>
+    <material name="spot_yellow" rgba="0.93 0.72 0.14 1.0" specular="0.35" shininess="0.4"/>
+    <material name="matte_dark" rgba="0.18 0.19 0.21 1.0" specular="0.25" shininess="0.3"/>
+    <mesh name="base_link_dark" file="base_link_dark.stl"/>
+    <mesh name="base_link_accent" file="base_link_accent.stl"/>
+    <mesh name="fl_shoulder_dark" file="fl_shoulder_dark.stl"/>
+    <mesh name="fl_shoulder_accent" file="fl_shoulder_accent.stl"/>
+    <mesh name="fl_upper_leg_accent" file="fl_upper_leg_accent.stl"/>
+    <mesh name="fl_upper_leg_dark" file="fl_upper_leg_dark.stl"/>
+    <mesh name="fl_lower_leg_accent" file="fl_lower_leg_accent.stl"/>
+    <mesh name="fl_lower_leg_dark" file="fl_lower_leg_dark.stl"/>
+    <mesh name="fr_shoulder_dark" file="fr_shoulder_dark.stl"/>
+    <mesh name="fr_shoulder_accent" file="fr_shoulder_accent.stl"/>
+    <mesh name="fr_upper_leg_dark" file="fr_upper_leg_dark.stl"/>
+    <mesh name="fr_upper_leg_accent" file="fr_upper_leg_accent.stl"/>
+    <mesh name="fr_lower_leg_dark" file="fr_lower_leg_dark.stl"/>
+    <mesh name="fr_lower_leg_accent" file="fr_lower_leg_accent.stl"/>
+    <mesh name="rl_shoulder_dark" file="rl_shoulder_dark.stl"/>
+    <mesh name="rl_shoulder_accent" file="rl_shoulder_accent.stl"/>
+    <mesh name="rl_upper_leg_accent" file="rl_upper_leg_accent.stl"/>
+    <mesh name="rl_upper_leg_dark" file="rl_upper_leg_dark.stl"/>
+    <mesh name="rl_lower_leg_accent" file="rl_lower_leg_accent.stl"/>
+    <mesh name="rl_lower_leg_dark" file="rl_lower_leg_dark.stl"/>
+    <mesh name="rr_shoulder_dark" file="rr_shoulder_dark.stl"/>
+    <mesh name="rr_shoulder_accent" file="rr_shoulder_accent.stl"/>
+    <mesh name="rr_upper_leg_dark" file="rr_upper_leg_dark.stl"/>
+    <mesh name="rr_upper_leg_accent" file="rr_upper_leg_accent.stl"/>
+    <mesh name="rr_lower_leg_dark" file="rr_lower_leg_dark.stl"/>
+    <mesh name="rr_lower_leg_accent" file="rr_lower_leg_accent.stl"/>
+  </asset>
+
+  <worldbody>
+    <light name="top_light" pos="0 0 2.5" dir="0 0 -1" directional="true"/>
+    <geom name="floor" type="plane" size="0 0 0.05" material="grid" contype="1" conaffinity="1" condim="3" friction="1.0 0.01 0.001"/>
+    <body name="base_link" pos="0 0 0.18873">
+      <freejoint name="root_free"/>
+      <inertial pos="0.007426 -0.000145 -0.000744" mass="0.803407" fullinertia="0.00100966 0.00642884 0.00690447 -0.00004015 -0.00002163 -0.00000061"/>
+      <site name="imu_site" pos="0 0 0" size="0.008" rgba="0.1 0.8 0.2 1"/>
+      <geom class="visual" mesh="base_link_accent" material="spot_yellow"/>
+      <geom class="visual" mesh="base_link_dark" material="matte_dark"/>
+      <geom name="col_base_0" class="collision" type="box" pos="0.0000 0.0000 -0.0020" size="0.0740 0.0560 0.0370"/>
+      <geom name="col_base_1" class="collision" type="box" pos="0.0000 0.0000 -0.0020" size="0.1350 0.0270 0.0370"/>
+      <geom name="col_base_2" class="collision" type="box" pos="0.1600 0.0000 -0.0020" size="0.0250 0.0540 0.0360"/>
+      <geom name="col_base_3" class="collision" type="box" pos="-0.1545 0.0000 -0.0020" size="0.0195 0.0540 0.0360"/>
+      <body name="fl_shoulder" pos="0.127870 0.039150 0.006390">
+        <joint name="fl_shoulder_joint" class="servo_20kg" axis="1 0 0" range="-1.00 1.00"/>
+        <inertial pos="-0.023352 0.002758 -0.010118" mass="0.081927" fullinertia="0.00002138 0.00002673 0.00001796 0.00000034 -0.00000020 -0.00000004"/>
+        <geom class="visual" mesh="fl_shoulder_accent" material="spot_yellow"/>
+        <geom class="visual" mesh="fl_shoulder_dark" material="matte_dark"/>
+        <geom name="col_fl_shoulder" class="collision" type="box" pos="-0.0240 0.0080 -0.0100" size="0.024 0.016 0.025"/>
+        <body name="fl_upper_leg" pos="-0.024810 0.026650 -0.010020">
+          <joint name="fl_hip_joint" class="servo_20kg" axis="0 1 0" range="-2.25 2.25"/>
+          <inertial pos="-0.029257 0.029657 -0.021268" mass="0.131888" fullinertia="0.00012618 0.00021055 0.00015507 0.00002242 -0.00008719 0.00002119"/>
+          <geom class="visual" mesh="fl_upper_leg_accent" material="spot_yellow"/>
+          <geom class="visual" mesh="fl_upper_leg_dark" material="matte_dark"/>
+          <geom name="col_fl_upper_leg" class="collision" type="capsule" fromto="0 0.0280 0 -0.07759 0.02916 -0.07940" size="0.017"/>
+          <body name="fl_lower_leg" pos="-0.077590 0.009000 -0.079400">
+            <joint name="fl_knee_joint" class="servo_20kg" axis="0 1 0" range="-1.20 1.57"/>
+            <inertial pos="0.018916 0.024142 -0.018935" mass="0.098213" fullinertia="0.00008411 0.00014458 0.00008337 -0.00000077 0.00006584 0.00000086"/>
+            <geom class="visual" mesh="fl_lower_leg_accent" material="spot_yellow"/>
+            <geom class="visual" mesh="fl_lower_leg_dark" material="matte_dark"/>
+            <geom name="col_fl_lower_leg" class="collision" type="capsule" fromto="0.015 0.0240 -0.018 0.08351 0.02495 -0.08900" size="0.012"/>
+            <geom name="col_fl_foot" class="foot" type="sphere" pos="0.08351 0.02495 -0.08900" size="0.0160"/>
+          </body>
+        </body>
+      </body>
+      <body name="fr_shoulder" pos="0.128270 -0.038950 0.006340">
+        <joint name="fr_shoulder_joint" class="servo_20kg" axis="1 0 0" range="-1.00 1.00"/>
+        <inertial pos="-0.023416 -0.002751 -0.010152" mass="0.081942" fullinertia="0.00002136 0.00002677 0.00001802 -0.00000037 -0.00000022 0.00000002"/>
+        <geom class="visual" mesh="fr_shoulder_accent" material="spot_yellow"/>
+        <geom class="visual" mesh="fr_shoulder_dark" material="matte_dark"/>
+        <geom name="col_fr_shoulder" class="collision" type="box" pos="-0.0240 -0.0080 -0.0100" size="0.024 0.016 0.025"/>
+        <body name="fr_upper_leg" pos="-0.025310 -0.027050 -0.010170">
+          <joint name="fr_hip_joint" class="servo_20kg" axis="0 1 0" range="-2.25 2.25"/>
+          <inertial pos="-0.029256 -0.029682 -0.021268" mass="0.131889" fullinertia="0.00012630 0.00021055 0.00015519 -0.00002245 -0.00008720 -0.00002121"/>
+          <geom class="visual" mesh="fr_upper_leg_accent" material="spot_yellow"/>
+          <geom class="visual" mesh="fr_upper_leg_dark" material="matte_dark"/>
+          <geom name="col_fr_upper_leg" class="collision" type="capsule" fromto="0 -0.0280 0 -0.07759 -0.02941 -0.07940" size="0.017"/>
+          <body name="fr_lower_leg" pos="-0.077590 -0.009250 -0.079400">
+            <joint name="fr_knee_joint" class="servo_20kg" axis="0 1 0" range="-1.20 1.57"/>
+            <inertial pos="0.018914 -0.024076 -0.018942" mass="0.098184" fullinertia="0.00008402 0.00014460 0.00008331 0.00000074 0.00006585 -0.00000082"/>
+            <geom class="visual" mesh="fr_lower_leg_accent" material="spot_yellow"/>
+            <geom class="visual" mesh="fr_lower_leg_dark" material="matte_dark"/>
+            <geom name="col_fr_lower_leg" class="collision" type="capsule" fromto="0.015 -0.0240 -0.018 0.08351 -0.02485 -0.08900" size="0.012"/>
+            <geom name="col_fr_foot" class="foot" type="sphere" pos="0.08351 -0.02485 -0.08900" size="0.0160"/>
+          </body>
+        </body>
+      </body>
+      <body name="rl_shoulder" pos="-0.127970 0.038650 0.006540">
+        <joint name="rl_shoulder_joint" class="servo_20kg" axis="1 0 0" range="-1.00 1.00"/>
+        <inertial pos="0.022682 0.002864 -0.010151" mass="0.081900" fullinertia="0.00002151 0.00002831 0.00001976 -0.00000059 0.00000023 -0.00000001"/>
+        <geom class="visual" mesh="rl_shoulder_accent" material="spot_yellow"/>
+        <geom class="visual" mesh="rl_shoulder_dark" material="matte_dark"/>
+        <geom name="col_rl_shoulder" class="collision" type="box" pos="0.0240 0.0080 -0.0100" size="0.024 0.016 0.025"/>
+        <body name="rl_upper_leg" pos="0.025030 0.027150 -0.010170">
+          <joint name="rl_hip_joint" class="servo_20kg" axis="0 1 0" range="-2.25 2.25"/>
+          <inertial pos="-0.029256 0.029658 -0.021268" mass="0.131888" fullinertia="0.00012618 0.00021055 0.00015507 0.00002242 -0.00008720 0.00002119"/>
+          <geom class="visual" mesh="rl_upper_leg_accent" material="spot_yellow"/>
+          <geom class="visual" mesh="rl_upper_leg_dark" material="matte_dark"/>
+          <geom name="col_rl_upper_leg" class="collision" type="capsule" fromto="0 0.0280 0 -0.07759 0.02916 -0.07940" size="0.017"/>
+          <body name="rl_lower_leg" pos="-0.077590 0.009000 -0.079400">
+            <joint name="rl_knee_joint" class="servo_20kg" axis="0 1 0" range="-1.20 1.57"/>
+            <inertial pos="0.018916 0.024142 -0.018935" mass="0.098213" fullinertia="0.00008411 0.00014458 0.00008337 -0.00000077 0.00006584 0.00000086"/>
+            <geom class="visual" mesh="rl_lower_leg_accent" material="spot_yellow"/>
+            <geom class="visual" mesh="rl_lower_leg_dark" material="matte_dark"/>
+            <geom name="col_rl_lower_leg" class="collision" type="capsule" fromto="0.015 0.0240 -0.018 0.08351 0.02495 -0.08900" size="0.012"/>
+            <geom name="col_rl_foot" class="foot" type="sphere" pos="0.08351 0.02495 -0.08900" size="0.0160"/>
+          </body>
+        </body>
+      </body>
+      <body name="rr_shoulder" pos="-0.127720 -0.038950 0.006390">
+        <joint name="rr_shoulder_joint" class="servo_20kg" axis="1 0 0" range="-1.00 1.00"/>
+        <inertial pos="0.022652 -0.002744 -0.010117" mass="0.081936" fullinertia="0.00002135 0.00002831 0.00001954 0.00000052 0.00000021 0.00000004"/>
+        <geom class="visual" mesh="rr_shoulder_accent" material="spot_yellow"/>
+        <geom class="visual" mesh="rr_shoulder_dark" material="matte_dark"/>
+        <geom name="col_rr_shoulder" class="collision" type="box" pos="0.0240 -0.0080 -0.0100" size="0.024 0.016 0.025"/>
+        <body name="rr_upper_leg" pos="0.024930 -0.027000 -0.010020">
+          <joint name="rr_hip_joint" class="servo_20kg" axis="0 1 0" range="-2.25 2.25"/>
+          <inertial pos="-0.029256 -0.029682 -0.021268" mass="0.131889" fullinertia="0.00012630 0.00021055 0.00015519 -0.00002245 -0.00008720 -0.00002121"/>
+          <geom class="visual" mesh="rr_upper_leg_accent" material="spot_yellow"/>
+          <geom class="visual" mesh="rr_upper_leg_dark" material="matte_dark"/>
+          <geom name="col_rr_upper_leg" class="collision" type="capsule" fromto="0 -0.0280 0 -0.07759 -0.02921 -0.07940" size="0.017"/>
+          <body name="rr_lower_leg" pos="-0.077590 -0.009050 -0.079400">
+            <joint name="rr_knee_joint" class="servo_20kg" axis="0 1 0" range="-1.20 1.57"/>
+            <inertial pos="0.018914 -0.024076 -0.018942" mass="0.098184" fullinertia="0.00008402 0.00014460 0.00008331 0.00000074 0.00006585 -0.00000082"/>
+            <geom class="visual" mesh="rr_lower_leg_accent" material="spot_yellow"/>
+            <geom class="visual" mesh="rr_lower_leg_dark" material="matte_dark"/>
+            <geom name="col_rr_lower_leg" class="collision" type="capsule" fromto="0.015 -0.0240 -0.018 0.08351 -0.02485 -0.08900" size="0.012"/>
+            <geom name="col_rr_foot" class="foot" type="sphere" pos="0.08351 -0.02485 -0.08900" size="0.0160"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <position name="fl_shoulder_act" class="servo_20kg" joint="fl_shoulder_joint"/>
+    <position name="fl_hip_act" class="servo_20kg" joint="fl_hip_joint"/>
+    <position name="fl_knee_act" class="servo_20kg" joint="fl_knee_joint"/>
+    <position name="fr_shoulder_act" class="servo_20kg" joint="fr_shoulder_joint"/>
+    <position name="fr_hip_act" class="servo_20kg" joint="fr_hip_joint"/>
+    <position name="fr_knee_act" class="servo_20kg" joint="fr_knee_joint"/>
+    <position name="rl_shoulder_act" class="servo_20kg" joint="rl_shoulder_joint"/>
+    <position name="rl_hip_act" class="servo_20kg" joint="rl_hip_joint"/>
+    <position name="rl_knee_act" class="servo_20kg" joint="rl_knee_joint"/>
+    <position name="rr_shoulder_act" class="servo_20kg" joint="rr_shoulder_joint"/>
+    <position name="rr_hip_act" class="servo_20kg" joint="rr_hip_joint"/>
+    <position name="rr_knee_act" class="servo_20kg" joint="rr_knee_joint"/>
+  </actuator>
+
+  <sensor>
+    <framequat name="base_quat" objtype="site" objname="imu_site"/>
+    <gyro name="imu_gyro" site="imu_site"/>
+    <accelerometer name="imu_acc" site="imu_site"/>
+    <jointpos name="fl_shoulder_pos" joint="fl_shoulder_joint"/>
+    <jointvel name="fl_shoulder_vel" joint="fl_shoulder_joint"/>
+    <jointpos name="fl_hip_pos" joint="fl_hip_joint"/>
+    <jointvel name="fl_hip_vel" joint="fl_hip_joint"/>
+    <jointpos name="fl_knee_pos" joint="fl_knee_joint"/>
+    <jointvel name="fl_knee_vel" joint="fl_knee_joint"/>
+    <jointpos name="fr_shoulder_pos" joint="fr_shoulder_joint"/>
+    <jointvel name="fr_shoulder_vel" joint="fr_shoulder_joint"/>
+    <jointpos name="fr_hip_pos" joint="fr_hip_joint"/>
+    <jointvel name="fr_hip_vel" joint="fr_hip_joint"/>
+    <jointpos name="fr_knee_pos" joint="fr_knee_joint"/>
+    <jointvel name="fr_knee_vel" joint="fr_knee_joint"/>
+    <jointpos name="rl_shoulder_pos" joint="rl_shoulder_joint"/>
+    <jointvel name="rl_shoulder_vel" joint="rl_shoulder_joint"/>
+    <jointpos name="rl_hip_pos" joint="rl_hip_joint"/>
+    <jointvel name="rl_hip_vel" joint="rl_hip_joint"/>
+    <jointpos name="rl_knee_pos" joint="rl_knee_joint"/>
+    <jointvel name="rl_knee_vel" joint="rl_knee_joint"/>
+    <jointpos name="rr_shoulder_pos" joint="rr_shoulder_joint"/>
+    <jointvel name="rr_shoulder_vel" joint="rr_shoulder_joint"/>
+    <jointpos name="rr_hip_pos" joint="rr_hip_joint"/>
+    <jointvel name="rr_hip_vel" joint="rr_hip_joint"/>
+    <jointpos name="rr_knee_pos" joint="rr_knee_joint"/>
+    <jointvel name="rr_knee_vel" joint="rr_knee_joint"/>
+  </sensor>
+
+  <keyframe>
+    <key name="stand" qpos="0 0 0.18873 1 0 0 0  0 0 0  0 0 0  0 0 0  0 0 0" ctrl="0 0 0  0 0 0  0 0 0  0 0 0"/>
+  </keyframe>
+</mujoco>

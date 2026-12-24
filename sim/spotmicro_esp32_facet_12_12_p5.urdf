@@ -1,0 +1,437 @@
+<?xml version="1.0"?>
+<robot name="spotmicro_esp32">
+  <!-- MuJoCo URDF compiler settings (also compatible with ROS2 / Isaac Sim) -->
+  <mujoco>
+    <compiler meshdir="meshes" strippath="true" balanceinertia="true" fusestatic="false" discardvisual="false"/>
+  </mujoco>
+
+  <material name="spot_yellow">
+    <color rgba="0.93 0.72 0.14 1.0"/>
+  </material>
+  <material name="matte_dark">
+    <color rgba="0.18 0.19 0.21 1.0"/>
+  </material>
+
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0.007426 -0.000145 -0.000744" rpy="0 0 0"/>
+      <mass value="0.803407"/>
+      <inertia ixx="0.00100966" ixy="-0.00004015" ixz="-0.00002163" iyy="0.00642884" iyz="-0.00000061" izz="0.00690447"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/base_link_accent.stl"/></geometry>
+      <material name="spot_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/base_link_dark.stl"/></geometry>
+      <material name="matte_dark"/>
+    </visual>
+    <collision>
+      <origin xyz="0.0000 0.0000 -0.0020" rpy="0 0 0"/>
+      <geometry><box size="0.1480 0.1120 0.0740"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.0000 0.0000 -0.0020" rpy="0 0 0"/>
+      <geometry><box size="0.2700 0.0540 0.0740"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.1600 0.0000 -0.0020" rpy="0 0 0"/>
+      <geometry><box size="0.0500 0.1080 0.0720"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.1545 0.0000 -0.0020" rpy="0 0 0"/>
+      <geometry><box size="0.0390 0.1080 0.0720"/></geometry>
+    </collision>
+  </link>
+
+  <link name="fl_shoulder">
+    <inertial>
+      <origin xyz="-0.023352 0.002758 -0.010118" rpy="0 0 0"/>
+      <mass value="0.081927"/>
+      <inertia ixx="0.00002138" ixy="0.00000034" ixz="-0.00000020" iyy="0.00002673" iyz="-0.00000004" izz="0.00001796"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/fl_shoulder_accent.stl"/></geometry>
+      <material name="spot_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/fl_shoulder_dark.stl"/></geometry>
+      <material name="matte_dark"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.0240 0.0080 -0.0100" rpy="0 0 0"/>
+      <geometry><box size="0.048 0.032 0.050"/></geometry>
+    </collision>
+  </link>
+
+  <link name="fl_upper_leg">
+    <inertial>
+      <origin xyz="-0.029257 0.029657 -0.021268" rpy="0 0 0"/>
+      <mass value="0.131888"/>
+      <inertia ixx="0.00012618" ixy="0.00002242" ixz="-0.00008719" iyy="0.00021055" iyz="0.00002119" izz="0.00015507"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/fl_upper_leg_accent.stl"/></geometry>
+      <material name="spot_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/fl_upper_leg_dark.stl"/></geometry>
+      <material name="matte_dark"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.03880 0.02858 -0.03970" rpy="0.00000 2.36767 3.12664"/>
+      <geometry><cylinder radius="0.017" length="0.11102"/></geometry>
+    </collision>
+  </link>
+
+  <link name="fl_lower_leg">
+    <inertial>
+      <origin xyz="0.018916 0.024142 -0.018935" rpy="0 0 0"/>
+      <mass value="0.098213"/>
+      <inertia ixx="0.00008411" ixy="-0.00000077" ixz="0.00006584" iyy="0.00014458" iyz="0.00000086" izz="0.00008337"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/fl_lower_leg_accent.stl"/></geometry>
+      <material name="spot_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/fl_lower_leg_dark.stl"/></geometry>
+      <material name="matte_dark"/>
+    </visual>
+    <collision>
+      <origin xyz="0.04926 0.02447 -0.05350" rpy="0.00000 2.37398 0.01387"/>
+      <geometry><cylinder radius="0.012" length="0.09867"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.08351 0.02495 -0.08900" rpy="0 0 0"/>
+      <geometry><sphere radius="0.0160"/></geometry>
+    </collision>
+  </link>
+
+  <link name="fr_shoulder">
+    <inertial>
+      <origin xyz="-0.023416 -0.002751 -0.010152" rpy="0 0 0"/>
+      <mass value="0.081942"/>
+      <inertia ixx="0.00002136" ixy="-0.00000037" ixz="-0.00000022" iyy="0.00002677" iyz="0.00000002" izz="0.00001802"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/fr_shoulder_accent.stl"/></geometry>
+      <material name="spot_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/fr_shoulder_dark.stl"/></geometry>
+      <material name="matte_dark"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.0240 -0.0080 -0.0100" rpy="0 0 0"/>
+      <geometry><box size="0.048 0.032 0.050"/></geometry>
+    </collision>
+  </link>
+
+  <link name="fr_upper_leg">
+    <inertial>
+      <origin xyz="-0.029256 -0.029682 -0.021268" rpy="0 0 0"/>
+      <mass value="0.131889"/>
+      <inertia ixx="0.00012630" ixy="-0.00002245" ixz="-0.00008720" iyy="0.00021055" iyz="-0.00002121" izz="0.00015519"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/fr_upper_leg_accent.stl"/></geometry>
+      <material name="spot_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/fr_upper_leg_dark.stl"/></geometry>
+      <material name="matte_dark"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.03879 -0.02871 -0.03970" rpy="0.00000 2.36764 -3.12342"/>
+      <geometry><cylinder radius="0.017" length="0.11103"/></geometry>
+    </collision>
+  </link>
+
+  <link name="fr_lower_leg">
+    <inertial>
+      <origin xyz="0.018914 -0.024076 -0.018942" rpy="0 0 0"/>
+      <mass value="0.098184"/>
+      <inertia ixx="0.00008402" ixy="0.00000074" ixz="0.00006585" iyy="0.00014460" iyz="-0.00000082" izz="0.00008331"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/fr_lower_leg_accent.stl"/></geometry>
+      <material name="spot_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/fr_lower_leg_dark.stl"/></geometry>
+      <material name="matte_dark"/>
+    </visual>
+    <collision>
+      <origin xyz="0.04926 -0.02443 -0.05350" rpy="0.00000 2.37399 -0.01241"/>
+      <geometry><cylinder radius="0.012" length="0.09867"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.08351 -0.02485 -0.08900" rpy="0 0 0"/>
+      <geometry><sphere radius="0.0160"/></geometry>
+    </collision>
+  </link>
+
+  <link name="rl_shoulder">
+    <inertial>
+      <origin xyz="0.022682 0.002864 -0.010151" rpy="0 0 0"/>
+      <mass value="0.081900"/>
+      <inertia ixx="0.00002151" ixy="-0.00000059" ixz="0.00000023" iyy="0.00002831" iyz="-0.00000001" izz="0.00001976"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/rl_shoulder_accent.stl"/></geometry>
+      <material name="spot_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/rl_shoulder_dark.stl"/></geometry>
+      <material name="matte_dark"/>
+    </visual>
+    <collision>
+      <origin xyz="0.0240 0.0080 -0.0100" rpy="0 0 0"/>
+      <geometry><box size="0.048 0.032 0.050"/></geometry>
+    </collision>
+  </link>
+
+  <link name="rl_upper_leg">
+    <inertial>
+      <origin xyz="-0.029256 0.029658 -0.021268" rpy="0 0 0"/>
+      <mass value="0.131888"/>
+      <inertia ixx="0.00012618" ixy="0.00002242" ixz="-0.00008720" iyy="0.00021055" iyz="0.00002119" izz="0.00015507"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/rl_upper_leg_accent.stl"/></geometry>
+      <material name="spot_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/rl_upper_leg_dark.stl"/></geometry>
+      <material name="matte_dark"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.03879 0.02858 -0.03970" rpy="0.00000 2.36767 3.12664"/>
+      <geometry><cylinder radius="0.017" length="0.11102"/></geometry>
+    </collision>
+  </link>
+
+  <link name="rl_lower_leg">
+    <inertial>
+      <origin xyz="0.018916 0.024142 -0.018935" rpy="0 0 0"/>
+      <mass value="0.098213"/>
+      <inertia ixx="0.00008411" ixy="-0.00000077" ixz="0.00006584" iyy="0.00014458" iyz="0.00000086" izz="0.00008337"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/rl_lower_leg_accent.stl"/></geometry>
+      <material name="spot_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/rl_lower_leg_dark.stl"/></geometry>
+      <material name="matte_dark"/>
+    </visual>
+    <collision>
+      <origin xyz="0.04058 0.02435 -0.04451" rpy="0.00000 2.37398 0.01387"/>
+      <geometry><cylinder radius="0.012" length="0.07367"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.08351 0.02495 -0.08900" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/facet_12_12_p5.stl"/></geometry>
+    </collision>
+  </link>
+
+  <link name="rr_shoulder">
+    <inertial>
+      <origin xyz="0.022652 -0.002744 -0.010117" rpy="0 0 0"/>
+      <mass value="0.081936"/>
+      <inertia ixx="0.00002135" ixy="0.00000052" ixz="0.00000021" iyy="0.00002831" iyz="0.00000004" izz="0.00001954"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/rr_shoulder_accent.stl"/></geometry>
+      <material name="spot_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/rr_shoulder_dark.stl"/></geometry>
+      <material name="matte_dark"/>
+    </visual>
+    <collision>
+      <origin xyz="0.0240 -0.0080 -0.0100" rpy="0 0 0"/>
+      <geometry><box size="0.048 0.032 0.050"/></geometry>
+    </collision>
+  </link>
+
+  <link name="rr_upper_leg">
+    <inertial>
+      <origin xyz="-0.029256 -0.029682 -0.021268" rpy="0 0 0"/>
+      <mass value="0.131889"/>
+      <inertia ixx="0.00012630" ixy="-0.00002245" ixz="-0.00008720" iyy="0.00021055" iyz="-0.00002121" izz="0.00015519"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/rr_upper_leg_accent.stl"/></geometry>
+      <material name="spot_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/rr_upper_leg_dark.stl"/></geometry>
+      <material name="matte_dark"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.03880 -0.02861 -0.03970" rpy="0.00000 2.36766 -3.12600"/>
+      <geometry><cylinder radius="0.017" length="0.11102"/></geometry>
+    </collision>
+  </link>
+
+  <link name="rr_lower_leg">
+    <inertial>
+      <origin xyz="0.018914 -0.024076 -0.018942" rpy="0 0 0"/>
+      <mass value="0.098184"/>
+      <inertia ixx="0.00008402" ixy="0.00000074" ixz="0.00006585" iyy="0.00014460" iyz="-0.00000082" izz="0.00008331"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/rr_lower_leg_accent.stl"/></geometry>
+      <material name="spot_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/rr_lower_leg_dark.stl"/></geometry>
+      <material name="matte_dark"/>
+    </visual>
+    <collision>
+      <origin xyz="0.04058 -0.02432 -0.04451" rpy="0.00000 2.37399 -0.01241"/>
+      <geometry><cylinder radius="0.012" length="0.07367"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.08351 -0.02485 -0.08900" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/facet_12_12_p5.stl"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="fl_shoulder_joint" type="revolute">
+    <parent link="base_link"/>
+    <child link="fl_shoulder"/>
+    <origin xyz="0.127870 0.039150 0.006390" rpy="0 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-1.0000" upper="1.0000" effort="1.962" velocity="6.98"/>
+    <dynamics damping="0.15" friction="0.03"/>
+  </joint>
+
+  <joint name="fl_hip_joint" type="revolute">
+    <parent link="fl_shoulder"/>
+    <child link="fl_upper_leg"/>
+    <origin xyz="-0.024810 0.026650 -0.010020" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.2500" upper="2.2500" effort="1.962" velocity="6.98"/>
+    <dynamics damping="0.15" friction="0.03"/>
+  </joint>
+
+  <joint name="fl_knee_joint" type="revolute">
+    <parent link="fl_upper_leg"/>
+    <child link="fl_lower_leg"/>
+    <origin xyz="-0.077590 0.009000 -0.079400" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.2000" upper="1.5700" effort="1.962" velocity="6.98"/>
+    <dynamics damping="0.15" friction="0.03"/>
+  </joint>
+
+  <joint name="fr_shoulder_joint" type="revolute">
+    <parent link="base_link"/>
+    <child link="fr_shoulder"/>
+    <origin xyz="0.128270 -0.038950 0.006340" rpy="0 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-1.0000" upper="1.0000" effort="1.962" velocity="6.98"/>
+    <dynamics damping="0.15" friction="0.03"/>
+  </joint>
+
+  <joint name="fr_hip_joint" type="revolute">
+    <parent link="fr_shoulder"/>
+    <child link="fr_upper_leg"/>
+    <origin xyz="-0.025310 -0.027050 -0.010170" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.2500" upper="2.2500" effort="1.962" velocity="6.98"/>
+    <dynamics damping="0.15" friction="0.03"/>
+  </joint>
+
+  <joint name="fr_knee_joint" type="revolute">
+    <parent link="fr_upper_leg"/>
+    <child link="fr_lower_leg"/>
+    <origin xyz="-0.077590 -0.009250 -0.079400" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.2000" upper="1.5700" effort="1.962" velocity="6.98"/>
+    <dynamics damping="0.15" friction="0.03"/>
+  </joint>
+
+  <joint name="rl_shoulder_joint" type="revolute">
+    <parent link="base_link"/>
+    <child link="rl_shoulder"/>
+    <origin xyz="-0.127970 0.038650 0.006540" rpy="0 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-1.0000" upper="1.0000" effort="1.962" velocity="6.98"/>
+    <dynamics damping="0.15" friction="0.03"/>
+  </joint>
+
+  <joint name="rl_hip_joint" type="revolute">
+    <parent link="rl_shoulder"/>
+    <child link="rl_upper_leg"/>
+    <origin xyz="0.025030 0.027150 -0.010170" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.2500" upper="2.2500" effort="1.962" velocity="6.98"/>
+    <dynamics damping="0.15" friction="0.03"/>
+  </joint>
+
+  <joint name="rl_knee_joint" type="revolute">
+    <parent link="rl_upper_leg"/>
+    <child link="rl_lower_leg"/>
+    <origin xyz="-0.077590 0.009000 -0.079400" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.2000" upper="1.5700" effort="1.962" velocity="6.98"/>
+    <dynamics damping="0.15" friction="0.03"/>
+  </joint>
+
+  <joint name="rr_shoulder_joint" type="revolute">
+    <parent link="base_link"/>
+    <child link="rr_shoulder"/>
+    <origin xyz="-0.127720 -0.038950 0.006390" rpy="0 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-1.0000" upper="1.0000" effort="1.962" velocity="6.98"/>
+    <dynamics damping="0.15" friction="0.03"/>
+  </joint>
+
+  <joint name="rr_hip_joint" type="revolute">
+    <parent link="rr_shoulder"/>
+    <child link="rr_upper_leg"/>
+    <origin xyz="0.024930 -0.027000 -0.010020" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.2500" upper="2.2500" effort="1.962" velocity="6.98"/>
+    <dynamics damping="0.15" friction="0.03"/>
+  </joint>
+
+  <joint name="rr_knee_joint" type="revolute">
+    <parent link="rr_upper_leg"/>
+    <child link="rr_lower_leg"/>
+    <origin xyz="-0.077590 -0.009050 -0.079400" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.2000" upper="1.5700" effort="1.962" velocity="6.98"/>
+    <dynamics damping="0.15" friction="0.03"/>
+  </joint>
+
+</robot>

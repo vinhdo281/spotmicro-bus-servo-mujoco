@@ -1,0 +1,3 @@
+[submodule "SpotMicroESP32"]
+	path = SpotMicroESP32
+	url = https://github.com/michaelkubina/SpotMicroESP32

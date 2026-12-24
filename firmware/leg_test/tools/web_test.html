@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test 1 Bên Chân · Từng Servo · 360° · MPU6500</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1117;--card:#151c26;--card2:#1c2533;--line:#2d394b;--txt:#eef2f7;--muted:#93a1b5;--acc:#38bdf8;--good:#22c55e;--warn:#f59e0b;--bad:#ef4444;--purp:#c084fc}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,-apple-system,sans-serif;padding:0 16px 40px;max-width:1360px;margin-inline:auto}
+header{position:sticky;top:0;z-index:10;background:rgba(12,17,23,.94);backdrop-filter:blur(8px);display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}
+h2{font-size:15px;margin:0 0 10px;color:var(--acc);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{border:1px solid var(--line);border-radius:999px;padding:4px 11px;background:var(--card);font-size:13px;font-variant-numeric:tabular-nums}
+.dot::before{content:"● ";font-size:11px}
+.dot.good::before{color:var(--good)}.dot.warn::before{color:var(--warn)}.dot.bad::before{color:var(--bad)}
+#stop{margin-left:auto;background:#b91c1c;border:1px solid #f87171;color:#fff;font-weight:700;font-size:15px;padding:9px 20px;border-radius:8px;cursor:pointer}
+#stop:hover{background:#dc2626}
+.banner{margin-top:10px;padding:9px 12px;border-radius:8px;border:1px solid var(--warn);background:rgba(245,158,11,.12);display:none;color:#fde68a}
+.grid2{display:grid;gap:12px;grid-template-columns:1.25fr 1fr;margin-top:12px}
+@media(max-width:960px){.grid2{grid-template-columns:1fr}}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.subbox{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:11px;margin-top:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+button,input,select{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit}
+button{cursor:pointer;transition:border-color .15s}
+button:hover:enabled{border-color:var(--acc)}
+button:disabled{opacity:.42;cursor:not-allowed}
+button.pri{background:#0369a1;border-color:#38bdf8;font-weight:600}
+button.grn{background:#15803d;border-color:#4ade80;font-weight:600}
+button.wrn{background:#92400e;border-color:#fbbf24;font-weight:600}
+button.prp{background:#581c87;border-color:#c084fc;font-weight:600}
+input[type=number]{width:70px}
+input[type=range]{accent-color:var(--acc);min-width:130px;padding:0}
+.jgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));margin-top:10px}
+.jcard{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:10px;cursor:pointer}
+.jcard.act{border-color:var(--acc)}
+.jcard.sel{box-shadow:0 0 0 2px #38bdf8 inset}
+.jtop{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.jbig{font-size:25px;font-weight:700;font-variant-numeric:tabular-nums}
+.bar{position:relative;height:8px;background:#0a0e13;border-radius:4px;overflow:hidden;margin:6px 0 8px}
+.bar-pos{height:100%;background:var(--acc)}
+.bar-zero{position:absolute;top:0;bottom:0;width:2px;background:#94a3b8}
+.bar-tgt{position:absolute;top:0;bottom:0;width:3px;background:var(--warn)}
+.mpu-wrap{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+.kv span:nth-child(odd){color:var(--muted)}
+svg.chart{width:100%;height:155px;display:block;background:#0e141c;border:1px solid var(--line);border-radius:6px}
+svg text{fill:var(--muted);font-size:10px}
+pre{background:#0a0e13;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:220px;overflow:auto;font-size:12px;margin:0;white-space:pre-wrap}
+.muted{color:var(--muted);font-size:12px}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--muted);align-items:center}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px;border-radius:2px}
+#tip{position:fixed;display:none;background:#000;border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12px;pointer-events:none;white-space:pre;z-index:20}
+</style>
+</head>
+<body>
+<header>
+  <h1>SpotMicro · Test Chân · Từng Servo · 360° · MPU</h1>
+  <span class="pill dot bad" id="conn">Đang kết nối…</span>
+  <span class="pill" id="mode">RẢNH</span>
+  <span class="pill" id="side">—</span>
+  <span class="pill" id="volt">--V</span>
+  <button id="stop" title="Phím Esc">DỪNG / NHẢ LỰC (Esc)</button>
+</header>
+<div class="banner" id="banner"></div>
+
+<div class="grid2">
+  <div>
+    <div class="box">
+      <h2>1. Test theo 1 bên chân (3 hoặc 6 servo)</h2>
+      <div class="row">
+        <button class="act" data-cmd="scan 20">Quét ID (0–20)</button>
+        <button class="act" data-cmd="leg FL">FL (1-2-3)</button>
+        <button class="act" data-cmd="leg FR">FR (4-5-6)</button>
+        <button class="act" data-cmd="side L">Trái (1-3, 7-9)</button>
+        <button class="act" data-cmd="side R">Phải (4-6, 10-12)</button>
+      </div>
+      <div class="row">
+        <button class="act pri" data-cmd="check">Check từng khớp</button>
+        <button class="act grn" data-cmd="gait">Chạy Trot 50Hz</button>
+        <button class="act wrn" data-cmd="tilt">Test Bù Nghiêng MPU</button>
+        <button class="act" data-cmd="zero">Lấy Zero (0°)</button>
+        <button class="act" data-cmd="home">Về Zero</button>
+        <button class="act" data-cmd="page">Đổi trang TFT</button>
+      </div>
+      <div class="row">
+        <span>Biên độ: <b id="ampVal">16</b>°</span>
+        <input type="range" id="ampRange" min="5" max="35" step="1" value="16">
+        <button class="act" id="ampApply">Đặt góc</button>
+        <span>Tần số Trot: <b id="freqVal">1.5</b> Hz</span>
+        <input type="range" id="freqRange" min="0.5" max="2.8" step="0.1" value="1.5">
+        <button class="act" id="freqApply">Đặt Hz</button>
+      </div>
+      <div class="row muted">
+        <span>Nhập ID tay (3 hoặc 6 số):</span>
+        <input type="text" id="customIds" value="1 4 12" style="width:120px">
+        <button class="act" id="applyIds">Chọn ID</button>
+        <span>Đổi ID (cắm 1 con):</span>
+        <input type="number" id="idFrom" value="0" min="0" max="254">→<input type="number" id="idTo" value="1" min="0" max="254">
+        <button class="act" id="setIdBtn">Đổi ID</button>
+      </div>
+      <div class="jgrid" id="joints"></div>
+    </div>
+
+    <div class="box" style="margin-top:12px">
+      <h2>
+        <span>2. Test từng servo · Thanh trượt góc · Chế độ 360°</span>
+        <span class="muted">Click thẻ servo trên hoặc chọn ID:
+          <select id="oneId"></select>
+        </span>
+      </h2>
+      <div class="row">
+        <span>Góc đặt: <b id="sldrDeg" style="font-size:17px;color:var(--acc)">135.0°</b> <span class="muted">(<span id="sldrCnt">1500</span> cnt · thực: <b id="oneNow">—</b>)</span></span>
+      </div>
+      <div class="row">
+        <span class="muted">0°</span>
+        <input type="range" id="angleSlider" min="0" max="270" step="0.5" value="135" style="flex:1">
+        <span class="muted">270°</span>
+      </div>
+      <div class="row">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+          <input type="checkbox" id="liveSlide" checked> Kéo là quay ngay (Live)
+        </label>
+        <button class="act pri" id="gotoBtn">Đi tới góc này</button>
+        <button class="act" id="sM10">-10°</button>
+        <button class="act" id="sM1">-1°</button>
+        <button class="act" id="sMid">135°</button>
+        <button class="act" id="sP1">+1°</button>
+        <button class="act" id="sP10">+10°</button>
+        <button class="act" data-cmd="release">Nhả lực</button>
+      </div>
+      <div class="row">
+        <button class="act grn" id="checkOneBtn">Check 1 con này (±amp)</button>
+        <button class="act wrn" id="sweepFullBtn">Quét 10°→260° (Tháo rời!)</button>
+        <button class="act" id="infoOneBtn">Đọc PMOD / PVER</button>
+      </div>
+
+      <div class="subbox">
+        <div class="row" style="margin-bottom:6px">
+          <b style="color:var(--purp)">Thử chế độ 360° (PMOD — Chỉ dùng khi THÁO RỜI khỏi chân!)</b>
+        </div>
+        <div class="row">
+          <span class="muted">Đặt PMOD:</span>
+          <select id="pmodSel">
+            <option value="1">PMOD 1 (Góc 270° - Mặc định)</option>
+            <option value="2">PMOD 2 (Góc 180°)</option>
+            <option value="5">PMOD 5 (Quay / Định vòng)</option>
+            <option value="6">PMOD 6 (Quay / Định vòng)</option>
+            <option value="7">PMOD 7 (360° Motor Thuận CW)</option>
+            <option value="8">PMOD 8 (360° Motor Ngược CCW)</option>
+          </select>
+          <button class="act prp" id="pmodBtn">Gửi PMOD</button>
+          <button class="act" id="back270Btn">Về 270° (PMOD1)</button>
+        </div>
+        <div class="row">
+          <span>Tốc độ PWM (1500=Dừng): <b id="pwmVal">1750</b></span>
+          <input type="range" id="pwmSlider" min="500" max="2500" step="25" value="1750" style="flex:1">
+        </div>
+        <div class="row" style="margin-bottom:0">
+          <button class="act prp" id="spinBtn">Quay 360° (2s)</button>
+          <button class="act wrn" id="spinRevBtn">Quay ngược (2s)</button>
+          <button class="act" id="spinStopBtn">Dừng (1500)</button>
+          <span class="muted">Gửi lệnh thô:</span>
+          <input type="text" id="rawTxt" value="#001PMOD!" style="width:120px">
+          <button class="act" id="rawBtn">Gửi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="box">
+      <h2>3. Cảm biến MPU6500 & Chân Trời Ảo</h2>
+      <div class="mpu-wrap">
+        <svg id="horizon" width="160" height="160" viewBox="-84 -84 168 168" style="border-radius:12px;border:1px solid var(--line);background:#123866;flex-shrink:0"></svg>
+        <div class="kv" style="flex:1;min-width:185px">
+          <span>Trạng thái</span><b id="imuOk">—</b>
+          <span>Roll (COMP)</span><b id="roll">—</b>
+          <span>Pitch (COMP)</span><b id="pitch">—</b>
+          <span>Kalman R/P</span><b id="kfrp">—</b>
+          <span>Yaw Rate</span><b id="yawr">—</b>
+          <span>Gia tốc |a|</span><b id="accg">—</b>
+          <span>Vector g</span><b id="grav">—</b>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="act" data-cmd="imucal">Calib Gyro</button>
+        <span class="muted">Trục X/Y/Z:</span>
+        <select id="ax0"></select><select id="ax1"></select><select id="ax2"></select>
+        <button class="act" id="imuMapBtn">Đặt trục</button>
+      </div>
+
+      <h2 style="margin-top:10px">
+        <span>Đồ thị MPU (60s)</span>
+        <span class="legend">
+          <span><i style="background:#38bdf8"></i>Roll</span>
+          <span><i style="background:#f59e0b"></i>Pitch</span>
+          <label style="cursor:pointer"><input type="checkbox" id="smoothImu" checked> Lọc mượt</label>
+          <label style="cursor:pointer"><input type="checkbox" id="autoImu"> Auto-zoom</label>
+        </span>
+      </h2>
+      <svg class="chart" id="imuChart"></svg>
+
+      <h2 style="margin-top:10px">
+        <span>Đồ thị góc Servo</span>
+        <span class="legend">
+          <select id="chartFilter" style="padding:2px 6px;font-size:12px">
+            <option value="one">Chỉ servo đang chọn</option>
+            <option value="all">Tất cả khớp (lệch từ 0°)</option>
+          </select>
+          <span><i style="background:#38bdf8"></i>Đọc</span>
+          <span><i style="background:#f59e0b"></i>Đích</span>
+        </span>
+      </h2>
+      <svg class="chart" id="servoChart"></svg>
+    </div>
+
+    <div class="box" style="margin-top:12px">
+      <h2>4. Log từ STM32H523</h2>
+      <pre id="log"></pre>
+    </div>
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const MODES = ["RẢNH", "CHECK KHỚP", "CHẠY TROT", "BÙ NGHIÊNG MPU", "JOG", "VỀ ZERO", "BRIDGE", "LỖI"];
+const ROLES = ["VAI", "HÔNG", "GỐI"];
+const AX_OPTS = ["+x", "-x", "+y", "-y", "+z", "-z"];
+const degAbs = p => (p - 500) * 270 / 2000;
+const degRel = j => j.dir * (j.pos - j.zero) * 270 / 2000;
+const pct = p => Math.max(0, Math.min(100, (p - 500) * 100 / 2000));
+const tempF = c => c == null ? null : Math.round(c * 9 / 5 + 32);
+
+for (const id of ["ax0", "ax1", "ax2"]) {
+  const sel = $("#" + id);
+  AX_OPTS.forEach(v => sel.add(new Option(v, v)));
+}
+
+let epoch = 0, since = 0, lastSig = "", lastImuAxis = "", selectedId = null;
+let latestJoints = [], sliderBusy = false, pendingGoto = null, lastGotoAt = 0;
+const imuHist = [], jointHist = {}, hover = {};
+
+async function sendCmd(cmd, quiet = false) {
+  const res = await fetch("/cmd", {method: "POST", headers: {"X-LegTest": "1"}, body: cmd});
+  if (!res.ok && !quiet) {
+    $("#banner").style.display = "block";
+    $("#banner").textContent = res.status === 409 ? "Board đang chạy lệnh khác, đợi xong hoặc bấm DỪNG." : "Lỗi gửi lệnh: " + res.status;
+  }
+  return res.ok;
+}
+
+async function flushGoto() {
+  if (sliderBusy || pendingGoto == null) return;
+  const wait = 70 - (Date.now() - lastGotoAt);
+  if (wait > 0) return setTimeout(flushGoto, wait);
+  const cmd = pendingGoto;
+  pendingGoto = null;
+  sliderBusy = true;
+  lastGotoAt = Date.now();
+  try { await sendCmd(cmd, true); } finally { sliderBusy = false; }
+  if (pendingGoto != null) flushGoto();
+}
+
+function queueGoto(deg, ms = 100) {
+  const id = selectedId || parseInt($("#oneId").value || "1", 10);
+  deg = Math.max(0, Math.min(270, deg));
+  $("#angleSlider").value = deg;
+  $("#sldrDeg").textContent = deg.toFixed(1) + "°";
+  $("#sldrCnt").textContent = Math.round(500 + deg * 2000 / 270);
+  pendingGoto = `goto ${id} ${deg.toFixed(1)} ${ms}`;
+  flushGoto();
+}
+
+function selectServo(id, syncSlider = true) {
+  selectedId = id;
+  if ($("#oneId").value != String(id)) $("#oneId").value = String(id);
+  document.querySelectorAll(".jcard").forEach(c => c.classList.toggle("sel", c.id === "jcard-" + id));
+  const j = latestJoints.find(x => x.id === id);
+  if (syncSlider && j && j.pos >= 0) {
+    const d = degAbs(j.pos);
+    $("#angleSlider").value = d.toFixed(1);
+    $("#sldrDeg").textContent = d.toFixed(1) + "°";
+    $("#sldrCnt").textContent = j.pos;
+  }
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-cmd]");
+  if (b) sendCmd(b.dataset.cmd);
+});
+$("#stop").onclick = () => { pendingGoto = null; sendCmd("stop"); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") { pendingGoto = null; sendCmd("stop"); } });
+
+$("#ampRange").oninput = e => $("#ampVal").textContent = e.target.value;
+$("#freqRange").oninput = e => $("#freqVal").textContent = e.target.value;
+$("#ampApply").onclick = () => sendCmd("amp " + $("#ampRange").value);
+$("#freqApply").onclick = () => sendCmd("freq " + $("#freqRange").value);
+$("#setIdBtn").onclick = () => {
+  if (confirm(`Đổi ID servo ${$("#idFrom").value} -> ${$("#idTo").value}? Nhớ CHỈ CẮM 1 SERVO.`))
+    sendCmd(`setid ${$("#idFrom").value} ${$("#idTo").value}`);
+};
+$("#applyIds").onclick = () => {
+  const pts = $("#customIds").value.trim().split(/\s+/);
+  if (pts.length === 3) sendCmd("leg " + pts.join(" "));
+  else if (pts.length === 6) sendCmd("side " + pts.join(" "));
+  else alert("Nhập đúng 3 ID (1 chân) hoặc 6 ID (1 bên)!");
+};
+$("#imuMapBtn").onclick = () => sendCmd(`imumap ${$("#ax0").value} ${$("#ax1").value} ${$("#ax2").value}`);
+
+$("#oneId").onchange = () => selectServo(parseInt($("#oneId").value, 10), true);
+$("#angleSlider").oninput = () => {
+  const d = parseFloat($("#angleSlider").value);
+  $("#sldrDeg").textContent = d.toFixed(1) + "°";
+  $("#sldrCnt").textContent = Math.round(500 + d * 2000 / 270);
+  if ($("#liveSlide").checked) queueGoto(d, 90);
+};
+$("#gotoBtn").onclick = () => queueGoto(parseFloat($("#angleSlider").value), 400);
+$("#sM10").onclick = () => queueGoto(parseFloat($("#angleSlider").value) - 10, 280);
+$("#sM1").onclick  = () => queueGoto(parseFloat($("#angleSlider").value) - 1, 150);
+$("#sMid").onclick = () => queueGoto(135, 500);
+$("#sP1").onclick  = () => queueGoto(parseFloat($("#angleSlider").value) + 1, 150);
+$("#sP10").onclick = () => queueGoto(parseFloat($("#angleSlider").value) + 10, 280);
+
+$("#checkOneBtn").onclick = () => sendCmd(`checkone ${selectedId || $("#oneId").value}`);
+$("#sweepFullBtn").onclick = () => {
+  const id = selectedId || $("#oneId").value;
+  if (confirm(`Quét servo ID ${id} từ 10° đến 260°? Đảm bảo servo đã THÁO RỜI khỏi khung chân!`))
+    sendCmd(`sweepfull ${id}`);
+};
+$("#infoOneBtn").onclick = () => sendCmd(`info ${selectedId || $("#oneId").value}`);
+
+$("#pwmSlider").oninput = () => $("#pwmVal").textContent = $("#pwmSlider").value;
+$("#pmodBtn").onclick = () => {
+  const id = selectedId || $("#oneId").value, m = $("#pmodSel").value;
+  if (m >= 5 && !confirm(`Đặt ID ${id} sang PMOD ${m} (360°)? Chỉ dùng khi servo hỗ trợ quay 360° và đã tháo rời!`)) return;
+  sendCmd(`pmod ${id} ${m}`);
+};
+$("#back270Btn").onclick = () => sendCmd(`mode270 ${selectedId || $("#oneId").value}`);
+$("#spinBtn").onclick = () => {
+  const id = selectedId || $("#oneId").value, pwm = $("#pwmSlider").value;
+  sendCmd(`spin ${id} ${pwm} 2000`);
+};
+$("#spinRevBtn").onclick = () => {
+  const id = selectedId || $("#oneId").value, pwm = 3000 - parseInt($("#pwmSlider").value, 10);
+  sendCmd(`spin ${id} ${pwm} 2000`);
+};
+$("#spinStopBtn").onclick = () => sendCmd(`spin ${selectedId || $("#oneId").value} 1500 200`);
+$("#rawBtn").onclick = () => sendCmd(`raw ${$("#rawTxt").value.trim()}`);
+
+function smoothPts(pts, win = 3) {
+  if (pts.length < win) return pts;
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    let s = 0, c = 0;
+    for (let k = Math.max(0, i - win + 1); k <= i; k++) { s += pts[k][1]; c++; }
+    out.push([pts[i][0], s / c]);
+  }
+  return out;
+}
+
+function drawHorizon(rollDeg, pitchDeg) {
+  const off = Math.max(-75, Math.min(75, pitchDeg * 1.6));
+  $("#horizon").innerHTML = `
+    <defs><clipPath id="hc"><rect x="-84" y="-84" width="168" height="168" rx="12"/></clipPath></defs>
+    <g clip-path="url(#hc)">
+      <g transform="rotate(${(-rollDeg).toFixed(1)}) translate(0, ${off.toFixed(1)})">
+        <rect x="-150" y="0" width="300" height="220" fill="#6b4423"/>
+        <line x1="-150" y1="0" x2="150" y2="0" stroke="#fff" stroke-width="2"/>
+        <line x1="-22" y1="-28" x2="22" y2="-28" stroke="#cbd5e1" stroke-width="1"/>
+        <line x1="-22" y1="28" x2="22" y2="28" stroke="#cbd5e1" stroke-width="1"/>
+      </g>
+    </g>
+    <line x1="-30" y1="0" x2="-8" y2="0" stroke="#f59e0b" stroke-width="3"/>
+    <line x1="8" y1="0" x2="30" y2="0" stroke="#f59e0b" stroke-width="3"/>
+    <circle cx="0" cy="0" r="3" fill="#f59e0b"/>`;
+}
+
+for (const svg of document.querySelectorAll("svg.chart")) {
+  svg.onmousemove = e => { const r = svg.getBoundingClientRect(); hover[svg.id] = {x: e.clientX - r.left, cx: e.clientX, cy: e.clientY}; };
+  svg.onmouseleave = () => { delete hover[svg.id]; $("#tip").style.display = "none"; };
+}
+
+function drawChart(svg, t0, t1, series, minHalfSpan = 10) {
+  const W = svg.clientWidth || 500, H = svg.clientHeight || 155;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const L = 42, R = 10, T = 8, B = 18;
+  let lo = Infinity, hi = -Infinity;
+  for (const s of series) for (const [, v] of s.pts) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (!Number.isFinite(lo)) { lo = -minHalfSpan; hi = minHalfSpan; }
+  const mid = 0.5 * (lo + hi);
+  if (hi - lo < 2 * minHalfSpan) { lo = mid - minHalfSpan; hi = mid + minHalfSpan; }
+  else { const pad = (hi - lo) * 0.1; lo -= pad; hi += pad; }
+  const x = t => L + (t - t0) / Math.max(1, t1 - t0) * (W - L - R);
+  const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  let out = `<line x1="${L}" y1="${y(0).toFixed(1)}" x2="${W-R}" y2="${y(0).toFixed(1)}" stroke="#2d394b" stroke-dasharray="3 3"/>`;
+  out += `<text x="2" y="${T+8}">${hi.toFixed(0)}°</text><text x="2" y="${H-B}">${lo.toFixed(0)}°</text>`;
+  for (const s of series) {
+    let d = "", prev = -1e9;
+    for (const [t, v] of s.pts) {
+      d += (t - prev > 2000 ? "M" : "L") + x(t).toFixed(1) + " " + y(v).toFixed(1);
+      prev = t;
+    }
+    if (d) out += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.8" ${s.dash ? 'stroke-dasharray="4 3"' : ""}/>`;
+  }
+  const h = hover[svg.id];
+  if (h && h.x >= L && h.x <= W - R) {
+    const t = t0 + (h.x - L) / (W - L - R) * (t1 - t0);
+    const lines = [`-${((t1 - t) / 1000).toFixed(1)}s`];
+    for (const s of series) {
+      let best = null;
+      for (const p of s.pts) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+      if (best && Math.abs(best[0] - t) < 1500) {
+        lines.push(`${s.name}: ${best[1].toFixed(1)}°`);
+        out += `<circle cx="${x(best[0])}" cy="${y(best[1])}" r="3.5" fill="${s.color}"/>`;
+      }
+    }
+    out += `<line x1="${h.x}" x2="${h.x}" y1="${T}" y2="${H-B}" stroke="#64748b"/>`;
+    const tip = $("#tip");
+    tip.textContent = lines.join("\n");
+    tip.style.display = "block";
+    tip.style.left = Math.min(h.cx + 12, innerWidth - 150) + "px";
+    tip.style.top = (h.cy + 12) + "px";
+  }
+  svg.innerHTML = out;
+}
+
+function buildJointCards(joints) {
+  const wrap = $("#joints");
+  wrap.innerHTML = "";
+  const sel = $("#oneId");
+  const prev = sel.value;
+  sel.innerHTML = "";
+  for (const j of joints) {
+    const legName = j.leg === 0 ? "TRƯỚC" : j.leg === 1 ? "SAU" : "CHUNG";
+    const roleName = j.role >= 0 && j.role <= 2 ? ROLES[j.role] : "KHỚP";
+    sel.add(new Option(`ID ${j.id} (${legName}-${roleName})`, String(j.id)));
+    const card = document.createElement("div");
+    card.className = "jcard" + (j.active ? " act" : "") + (j.id === selectedId ? " sel" : "");
+    card.id = "jcard-" + j.id;
+    card.onclick = e => { if (e.target.tagName !== "BUTTON") selectServo(j.id, true); };
+    card.innerHTML = `
+      <div class="jtop"><b>ID ${j.id} · ${legName}-${roleName}</b><span class="muted" id="jstat-${j.id}">—</span></div>
+      <div class="row" style="margin:0;justify-content:space-between">
+        <span class="jbig" id="jdeg-${j.id}">—</span>
+        <span class="muted" id="jmeta-${j.id}">—</span>
+      </div>
+      <div class="bar"><div class="bar-pos" id="jbar-${j.id}"></div><div class="bar-zero" id="jzero-${j.id}"></div><div class="bar-tgt" id="jtgt-${j.id}"></div></div>
+      <div class="row" style="margin:0;gap:5px">
+        <button class="act" onclick="sendCmd('jog ${j.id} -10')">-10°</button>
+        <button class="act" onclick="sendCmd('jog ${j.id} -5')">-5°</button>
+        <button class="act" onclick="sendCmd('jog ${j.id} 5')">+5°</button>
+        <button class="act" onclick="sendCmd('jog ${j.id} 10')">+10°</button>
+        <button class="act" id="jdir-${j.id}" style="margin-left:auto"></button>
+      </div>`;
+    wrap.appendChild(card);
+  }
+  if (joints.length) {
+    const keep = joints.find(x => String(x.id) === prev) ? parseInt(prev, 10) : joints[0].id;
+    selectServo(selectedId && joints.find(x => x.id === selectedId) ? selectedId : keep, selectedId == null);
+  }
+}
+
+async function tick() {
+  try {
+    const d = await (await fetch(`/data?since=${since}&epoch=${epoch}`, {signal: AbortSignal.timeout(2500)})).json();
+    if (d.epoch !== epoch) { epoch = d.epoch; imuHist.length = 0; for (const k in jointHist) delete jointHist[k]; }
+    since = d.seq;
+    latestJoints = d.joints || [];
+
+    const conn = $("#conn");
+    conn.className = "pill dot " + (d.error ? "bad" : "good");
+    conn.textContent = d.error ? d.error : "Đã kết nối";
+    $("#mode").textContent = d.busy ? `ĐANG CHẠY: ${d.busy}` : (MODES[d.mode] || "?");
+    $("#side").textContent = d.side || "—";
+    $("#volt").textContent = d.volt > 0 ? d.volt.toFixed(2) + "V" : "--V";
+
+    const busy = !!d.busy || !!d.error || d.mode !== 0;
+    document.querySelectorAll(".act").forEach(b => b.disabled = busy);
+
+    if (d.note || d.error) {
+      $("#banner").style.display = "block";
+      $("#banner").textContent = d.error || d.note;
+    } else $("#banner").style.display = "none";
+
+    const im = d.imu || {};
+    if (im.roll !== undefined) {
+      $("#imuOk").textContent = im.ok ? `${im.hz} Hz (${im.cal ? "Calib OK" : "Chưa calib"})` : "MẤT MPU6500";
+      $("#roll").textContent = im.roll.toFixed(1) + "°";
+      $("#pitch").textContent = im.pitch.toFixed(1) + "°";
+      $("#kfrp").textContent = `${im.kfRoll.toFixed(1)}° / ${im.kfPitch.toFixed(1)}°`;
+      $("#yawr").textContent = im.yawRate.toFixed(1) + " °/s";
+      $("#accg").textContent = im.accG.toFixed(2) + " g";
+      $("#grav").textContent = `(${im.grav.map(v => v.toFixed(2)).join(", ")})`;
+      drawHorizon(im.roll, im.pitch);
+      const axKey = im.axis.join(",");
+      if (axKey !== lastImuAxis) {
+        lastImuAxis = axKey;
+        im.axis.forEach((a, i) => $("#ax" + i).value = (a > 0 ? "+" : "-") + "xyz"[Math.abs(a) - 1]);
+      }
+      imuHist.push([d.up, im.roll, im.pitch]);
+      while (imuHist.length && imuHist[0][0] < d.up - 60000) imuHist.shift();
+    }
+
+    const sig = latestJoints.map(j => `${j.id}:${j.active}:${j.leg}:${j.role}`).join();
+    if (sig !== lastSig) { lastSig = sig; buildJointCards(latestJoints); }
+
+    for (const j of latestJoints) {
+      const ok = j.age !== null && j.age < 1.5 && j.pos >= 0;
+      const st = $("#jstat-" + j.id);
+      if (st) st.textContent = ok ? (j.torque === 1 ? "CÓ LỰC" : "NHẢ LỰC") : "MẤT";
+      const jd = $("#jdeg-" + j.id);
+      if (jd) jd.textContent = j.pos >= 0 ? `${degRel(j) >= 0 ? "+" : ""}${degRel(j).toFixed(1)}°` : "—";
+      const jm = $("#jmeta-" + j.id);
+      if (jm) {
+        const tf = tempF(j.temp);
+        const tTxt = tf != null ? `${tf}°F (${j.temp.toFixed(0)}°C)` : "—";
+        jm.textContent = `abs ${j.pos >= 0 ? degAbs(j.pos).toFixed(0) : "—"}° · ${tTxt}`;
+        jm.style.color = j.temp >= 65 ? "var(--bad)" : j.temp >= 55 ? "var(--warn)" : "";
+      }
+      const jb = $("#jbar-" + j.id);
+      if (jb && j.pos >= 0) jb.style.width = pct(j.pos) + "%";
+      const jz = $("#jzero-" + j.id);
+      if (jz) jz.style.left = pct(j.zero) + "%";
+      const jt = $("#jtgt-" + j.id);
+      if (jt) jt.style.left = (j.target >= 0 ? pct(j.target) : -5) + "%";
+      const db = $("#jdir-" + j.id);
+      if (db) { db.textContent = `Chiều ${j.dir > 0 ? "+1" : "-1"}`; db.onclick = () => sendCmd(`dir ${j.id} ${-j.dir}`); }
+    }
+    const selJ = latestJoints.find(x => x.id === selectedId);
+    if (selJ && selJ.pos >= 0) $("#oneNow").textContent = `${degAbs(selJ.pos).toFixed(1)}° (${selJ.pos})`;
+
+    for (const [, ms, sid, spos, stgt] of d.samples) {
+      const h = jointHist[sid] || (jointHist[sid] = {pos: [], tgt: []});
+      h.pos.push([ms, degAbs(spos)]);
+      if (stgt >= 0) h.tgt.push([ms, degAbs(stgt)]);
+      while (h.pos.length && h.pos[0][0] < d.up - 60000) h.pos.shift();
+      while (h.tgt.length && h.tgt[0][0] < d.up - 60000) h.tgt.shift();
+    }
+
+    const t1 = d.up, t0 = t1 - 60000;
+    let rPts = imuHist.map(p => [p[0], p[1]]), pPts = imuHist.map(p => [p[0], p[2]]);
+    if ($("#smoothImu").checked) { rPts = smoothPts(rPts, 3); pPts = smoothPts(pPts, 3); }
+    drawChart($("#imuChart"), t0, t1, [
+      {name: "Roll", color: "#38bdf8", pts: rPts},
+      {name: "Pitch", color: "#f59e0b", pts: pPts},
+    ], $("#autoImu").checked ? 2 : 12);
+
+    const colors = ["#38bdf8", "#22c55e", "#c084fc", "#f472b6", "#34d399", "#60a5fa"];
+    const jSeries = [];
+    if ($("#chartFilter").value === "one" && selectedId != null) {
+      const h = jointHist[selectedId];
+      if (h) {
+        jSeries.push({name: `ID ${selectedId} Đọc`, color: "#38bdf8", pts: h.pos});
+        if (h.tgt.length) jSeries.push({name: `ID ${selectedId} Đích`, color: "#f59e0b", pts: h.tgt, dash: true});
+      }
+      drawChart($("#servoChart"), t0, t1, jSeries, 10);
+    } else {
+      latestJoints.filter(j => j.active).slice(0, 6).forEach((j, idx) => {
+        const h = jointHist[j.id];
+        if (!h) return;
+        const zDeg = degAbs(j.zero);
+        jSeries.push({name: `ID ${j.id}`, color: colors[idx % colors.length], pts: h.pos.map(([t, v]) => [t, j.dir * (v - zDeg)])});
+      });
+      drawChart($("#servoChart"), t0, t1, jSeries, 15);
+    }
+
+    const logEl = $("#log");
+    const txt = (d.log || []).join("\n");
+    if (logEl.textContent !== txt) {
+      const atBot = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 25;
+      logEl.textContent = txt;
+      if (atBot) logEl.scrollTop = logEl.scrollHeight;
+    }
+  } catch (e) {
+    $("#conn").className = "pill dot bad";
+    $("#conn").textContent = "Mất kết nối server web_test.py";
+  }
+  setTimeout(tick, 110);
+}
+tick();
+</script>
+</body>
+</html>

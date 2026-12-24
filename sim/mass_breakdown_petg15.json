@@ -1,0 +1,1509 @@
+{
+  "total_mass_kg": 2.05146,
+  "petg_density_kg_m3": 1270.0,
+  "infill": 0.15,
+  "links": {
+    "base_link": {
+      "mass_kg": 0.803407,
+      "com_m": [
+        0.007426,
+        -0.000145,
+        -0.000744
+      ],
+      "parts": [
+        {
+          "name": "Circuitboard Mount (Template)",
+          "material": "petg_15pct",
+          "vol_cm3": 80.218,
+          "area_cm2": 355.5,
+          "mass_g": 41.38
+        },
+        {
+          "name": "Chassis_Side",
+          "material": "petg_15pct",
+          "vol_cm3": 13.148,
+          "area_cm2": 116.87,
+          "mass_g": 11.08
+        },
+        {
+          "name": "Chassis_Side001",
+          "material": "petg_15pct",
+          "vol_cm3": 13.148,
+          "area_cm2": 116.87,
+          "mass_g": 11.08
+        },
+        {
+          "name": "Inner_Shoulder",
+          "material": "petg_15pct",
+          "vol_cm3": 24.813,
+          "area_cm2": 137.08,
+          "mass_g": 14.79
+        },
+        {
+          "name": "Bottom_Shoulder",
+          "material": "petg_15pct",
+          "vol_cm3": 9.23,
+          "area_cm2": 51.85,
+          "mass_g": 5.56
+        },
+        {
+          "name": "Top_Shoulder",
+          "material": "petg_15pct",
+          "vol_cm3": 16.388,
+          "area_cm2": 77.15,
+          "mass_g": 8.79
+        },
+        {
+          "name": "Inner_Shoulder001",
+          "material": "petg_15pct",
+          "vol_cm3": 24.813,
+          "area_cm2": 137.08,
+          "mass_g": 14.79
+        },
+        {
+          "name": "Bottom_Shoulder001",
+          "material": "petg_15pct",
+          "vol_cm3": 9.23,
+          "area_cm2": 51.85,
+          "mass_g": 5.56
+        },
+        {
+          "name": "Top_Shoulder001",
+          "material": "petg_15pct",
+          "vol_cm3": 16.388,
+          "area_cm2": 77.15,
+          "mass_g": 8.79
+        },
+        {
+          "name": "Outer_Shoulder",
+          "material": "petg_15pct",
+          "vol_cm3": 24.39,
+          "area_cm2": 140.59,
+          "mass_g": 14.97
+        },
+        {
+          "name": "Futuba FSH6B010",
+          "material": "petg_15pct",
+          "vol_cm3": 0.902,
+          "area_cm2": 14.74,
+          "mass_g": 1.15
+        },
+        {
+          "name": "Futuba FSH6B011",
+          "material": "petg_15pct",
+          "vol_cm3": 0.902,
+          "area_cm2": 14.74,
+          "mass_g": 1.15
+        },
+        {
+          "name": "Body685",
+          "material": "steel_625zz",
+          "vol_cm3": 0.783,
+          "area_cm2": 7.2,
+          "mass_g": 6.15
+        },
+        {
+          "name": "Body687",
+          "material": "steel_625zz",
+          "vol_cm3": 0.36,
+          "area_cm2": 4.52,
+          "mass_g": 2.82
+        },
+        {
+          "name": "Body688",
+          "material": "steel_625zz",
+          "vol_cm3": 0.783,
+          "area_cm2": 7.2,
+          "mass_g": 6.15
+        },
+        {
+          "name": "Body690",
+          "material": "steel_625zz",
+          "vol_cm3": 0.36,
+          "area_cm2": 4.52,
+          "mass_g": 2.82
+        },
+        {
+          "name": "Outer_Shoulder001",
+          "material": "petg_15pct",
+          "vol_cm3": 24.39,
+          "area_cm2": 140.59,
+          "mass_g": 14.97
+        },
+        {
+          "name": "Futuba FSH6B013",
+          "material": "petg_15pct",
+          "vol_cm3": 0.902,
+          "area_cm2": 14.74,
+          "mass_g": 1.15
+        },
+        {
+          "name": "Futuba FSH6B012",
+          "material": "petg_15pct",
+          "vol_cm3": 0.902,
+          "area_cm2": 14.74,
+          "mass_g": 1.15
+        },
+        {
+          "name": "Body682",
+          "material": "steel_625zz",
+          "vol_cm3": 0.783,
+          "area_cm2": 7.2,
+          "mass_g": 6.15
+        },
+        {
+          "name": "Body684",
+          "material": "steel_625zz",
+          "vol_cm3": 0.36,
+          "area_cm2": 4.52,
+          "mass_g": 2.82
+        },
+        {
+          "name": "Body679",
+          "material": "steel_625zz",
+          "vol_cm3": 0.783,
+          "area_cm2": 7.2,
+          "mass_g": 6.15
+        },
+        {
+          "name": "Body681",
+          "material": "steel_625zz",
+          "vol_cm3": 0.36,
+          "area_cm2": 4.52,
+          "mass_g": 2.82
+        },
+        {
+          "name": "HC-SR04 PCB",
+          "material": "pcb_sensor",
+          "vol_cm3": 1.8,
+          "area_cm2": 20.6,
+          "mass_g": 2.88
+        },
+        {
+          "name": "HC-SR04 Clock",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.093,
+          "area_cm2": 1.35,
+          "mass_g": 0.15
+        },
+        {
+          "name": "HC-SR04 Trigger Base",
+          "material": "pcb_sensor",
+          "vol_cm3": 2.412,
+          "area_cm2": 9.99,
+          "mass_g": 3.86
+        },
+        {
+          "name": "HC-SR04 Trigger Cap",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.011,
+          "area_cm2": 2.3,
+          "mass_g": 0.02
+        },
+        {
+          "name": "HC-SR04 Echo Base",
+          "material": "pcb_sensor",
+          "vol_cm3": 2.412,
+          "area_cm2": 9.99,
+          "mass_g": 3.86
+        },
+        {
+          "name": "HC-SR04 Echo Cap",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.011,
+          "area_cm2": 2.3,
+          "mass_g": 0.02
+        },
+        {
+          "name": "HC-SR04 PCB001",
+          "material": "pcb_sensor",
+          "vol_cm3": 1.8,
+          "area_cm2": 20.6,
+          "mass_g": 2.88
+        },
+        {
+          "name": "HC-SR04 Clock001",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.093,
+          "area_cm2": 1.35,
+          "mass_g": 0.15
+        },
+        {
+          "name": "HC-SR04 Trigger Base001",
+          "material": "pcb_sensor",
+          "vol_cm3": 2.412,
+          "area_cm2": 9.99,
+          "mass_g": 3.86
+        },
+        {
+          "name": "HC-SR04 Trigger Cap001",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.011,
+          "area_cm2": 2.3,
+          "mass_g": 0.02
+        },
+        {
+          "name": "HC-SR04 Echo Base001",
+          "material": "pcb_sensor",
+          "vol_cm3": 2.412,
+          "area_cm2": 9.99,
+          "mass_g": 3.86
+        },
+        {
+          "name": "HC-SR04 Echo Cap001",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.011,
+          "area_cm2": 2.3,
+          "mass_g": 0.02
+        },
+        {
+          "name": "LED 5mm Head",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.156,
+          "area_cm2": 1.98,
+          "mass_g": 0.25
+        },
+        {
+          "name": "LED 5mm Pins",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.006,
+          "area_cm2": 0.45,
+          "mass_g": 0.01
+        },
+        {
+          "name": "LED 5mm Head001",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.156,
+          "area_cm2": 1.98,
+          "mass_g": 0.25
+        },
+        {
+          "name": "LED 5mm Pins001",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.006,
+          "area_cm2": 0.45,
+          "mass_g": 0.01
+        },
+        {
+          "name": "LED 5mm Head002",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.156,
+          "area_cm2": 1.98,
+          "mass_g": 0.25
+        },
+        {
+          "name": "LED 5mm Pins002",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.006,
+          "area_cm2": 0.45,
+          "mass_g": 0.01
+        },
+        {
+          "name": "LED 5mm Head003",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.156,
+          "area_cm2": 1.98,
+          "mass_g": 0.25
+        },
+        {
+          "name": "LED 5mm Pins003",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.006,
+          "area_cm2": 0.45,
+          "mass_g": 0.01
+        },
+        {
+          "name": "LED 5mm Head004",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.156,
+          "area_cm2": 1.98,
+          "mass_g": 0.25
+        },
+        {
+          "name": "LED 5mm Pins004",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.006,
+          "area_cm2": 0.45,
+          "mass_g": 0.01
+        },
+        {
+          "name": "LED 5mm Head005",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.156,
+          "area_cm2": 1.98,
+          "mass_g": 0.25
+        },
+        {
+          "name": "LED 5mm Pins005",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.006,
+          "area_cm2": 0.45,
+          "mass_g": 0.01
+        },
+        {
+          "name": "Sensormount",
+          "material": "petg_15pct",
+          "vol_cm3": 24.5,
+          "area_cm2": 131.87,
+          "mass_g": 14.35
+        },
+        {
+          "name": "Kamera002",
+          "material": "pcb_sensor",
+          "vol_cm3": 3.815,
+          "area_cm2": 17.58,
+          "mass_g": 6.1
+        },
+        {
+          "name": "OV7670 PCB",
+          "material": "pcb_sensor",
+          "vol_cm3": 2.69,
+          "area_cm2": 30.62,
+          "mass_g": 4.3
+        },
+        {
+          "name": "Cameramount",
+          "material": "petg_15pct",
+          "vol_cm3": 18.585,
+          "area_cm2": 129.05,
+          "mass_g": 13.01
+        },
+        {
+          "name": "Front_Cover_Optimized",
+          "material": "petg_15pct",
+          "vol_cm3": 44.066,
+          "area_cm2": 439.44,
+          "mass_g": 40.65
+        },
+        {
+          "name": "Rear_Cover",
+          "material": "petg_15pct",
+          "vol_cm3": 41.289,
+          "area_cm2": 429.13,
+          "mass_g": 39.37
+        },
+        {
+          "name": "1,8\" TFT PCB",
+          "material": "pcb_sensor",
+          "vol_cm3": 2.183,
+          "area_cm2": 38.76,
+          "mass_g": 3.49
+        },
+        {
+          "name": "1,8\" TFT Screen Frame",
+          "material": "pcb_sensor",
+          "vol_cm3": 3.366,
+          "area_cm2": 33.43,
+          "mass_g": 5.39
+        },
+        {
+          "name": "1,8\" TFT Screen",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.104,
+          "area_cm2": 21.01,
+          "mass_g": 0.17
+        },
+        {
+          "name": "Push Button Case",
+          "material": "pcb_sensor",
+          "vol_cm3": 7.988,
+          "area_cm2": 29.45,
+          "mass_g": 12.78
+        },
+        {
+          "name": "Push Button LED",
+          "material": "pcb_sensor",
+          "vol_cm3": 0.179,
+          "area_cm2": 3.61,
+          "mass_g": 0.29
+        },
+        {
+          "name": "Top_Cover_Split_Front",
+          "material": "petg_15pct",
+          "vol_cm3": 37.126,
+          "area_cm2": 383.74,
+          "mass_g": 35.24
+        },
+        {
+          "name": "Top_Cover_Split_Rear",
+          "material": "petg_15pct",
+          "vol_cm3": 21.13,
+          "area_cm2": 221.95,
+          "mass_g": 20.32
+        },
+        {
+          "name": "Bottom_Cover_Split_Front",
+          "material": "petg_15pct",
+          "vol_cm3": 35.336,
+          "area_cm2": 365.09,
+          "mass_g": 33.53
+        },
+        {
+          "name": "Bottom_Cover_Split_Rear",
+          "material": "petg_15pct",
+          "vol_cm3": 19.835,
+          "area_cm2": 208.26,
+          "mass_g": 19.07
+        },
+        {
+          "name": "2S_LiPo_STM32H523_ESP32S3_ZLink_Wiring",
+          "material": "electronics_battery",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 300.0
+        },
+        {
+          "name": "M3_M2_Screws_Nuts",
+          "material": "stainless_hardware",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 40.0
+        }
+      ]
+    },
+    "fl_shoulder": {
+      "mass_kg": 0.081927,
+      "com_m": [
+        -0.023352,
+        0.002758,
+        -0.010118
+      ],
+      "parts": [
+        {
+          "name": "Shoulder_Joint_Servomount_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 17.539,
+          "area_cm2": 105.46,
+          "mass_g": 11.08
+        },
+        {
+          "name": "Futuba FSH6B003",
+          "material": "petg_15pct",
+          "vol_cm3": 0.902,
+          "area_cm2": 14.74,
+          "mass_g": 1.15
+        },
+        {
+          "name": "Shoulder_Joint_Servohorn_Cap",
+          "material": "petg_15pct",
+          "vol_cm3": 8.728,
+          "area_cm2": 62.71,
+          "mass_g": 6.27
+        },
+        {
+          "name": "Shoulder_Joint_Ball_Bearing_Pin001",
+          "material": "petg_15pct",
+          "vol_cm3": 0.081,
+          "area_cm2": 1.39,
+          "mass_g": 0.1
+        },
+        {
+          "name": "SerialBusServo_20kg_Part219",
+          "material": "servo_20kg",
+          "vol_cm3": 31.861,
+          "area_cm2": 72.1,
+          "mass_g": 60.0
+        },
+        {
+          "name": "Rubber Dampener014",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener015",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener012",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener013",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "M3_M2_Screws_Nuts",
+          "material": "stainless_hardware",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 3.0
+        }
+      ]
+    },
+    "fl_upper_leg": {
+      "mass_kg": 0.131888,
+      "com_m": [
+        -0.029257,
+        0.029657,
+        -0.021268
+      ],
+      "parts": [
+        {
+          "name": "Limb_Servohorn_Mount_long_v005",
+          "material": "petg_15pct",
+          "vol_cm3": 8.543,
+          "area_cm2": 52.81,
+          "mass_g": 5.5
+        },
+        {
+          "name": "Futuba FSH6B001",
+          "material": "petg_15pct",
+          "vol_cm3": 0.902,
+          "area_cm2": 14.74,
+          "mass_g": 1.15
+        },
+        {
+          "name": "Limb_Ball_Bearing_Mount_long_v4",
+          "material": "petg_15pct",
+          "vol_cm3": 8.835,
+          "area_cm2": 51.19,
+          "mass_g": 5.44
+        },
+        {
+          "name": "Limb_Top_Shell_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 38.199,
+          "area_cm2": 189.26,
+          "mass_g": 21.17
+        },
+        {
+          "name": "Limb_Bottom_Shell_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 49.31,
+          "area_cm2": 176.16,
+          "mass_g": 22.32
+        },
+        {
+          "name": "Body062",
+          "material": "steel_625zz",
+          "vol_cm3": 0.783,
+          "area_cm2": 7.2,
+          "mass_g": 6.15
+        },
+        {
+          "name": "Body064",
+          "material": "steel_625zz",
+          "vol_cm3": 0.36,
+          "area_cm2": 4.52,
+          "mass_g": 2.82
+        },
+        {
+          "name": "SerialBusServo_20kg_Part219",
+          "material": "servo_20kg",
+          "vol_cm3": 31.861,
+          "area_cm2": 72.1,
+          "mass_g": 60.0
+        },
+        {
+          "name": "Rubber Dampener022",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener021",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener020",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener023",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "M3_M2_Screws_Nuts",
+          "material": "stainless_hardware",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 7.0
+        }
+      ]
+    },
+    "fl_lower_leg": {
+      "mass_kg": 0.098213,
+      "com_m": [
+        0.018916,
+        0.024142,
+        -0.018935
+      ],
+      "parts": [
+        {
+          "name": "Wrist",
+          "material": "petg_15pct",
+          "vol_cm3": 36.882,
+          "area_cm2": 170.75,
+          "mass_g": 19.56
+        },
+        {
+          "name": "Foot_Tip",
+          "material": "petg_15pct",
+          "vol_cm3": 8.275,
+          "area_cm2": 45.63,
+          "mass_g": 4.93
+        },
+        {
+          "name": "Wrist_Counterpart_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 14.9,
+          "area_cm2": 87.93,
+          "mass_g": 9.29
+        },
+        {
+          "name": "Shoulder_Joint_Ball_Bearing_Pin",
+          "material": "petg_15pct",
+          "vol_cm3": 0.081,
+          "area_cm2": 1.39,
+          "mass_g": 0.1
+        },
+        {
+          "name": "SerialBusServo_20kg_Part219",
+          "material": "servo_20kg",
+          "vol_cm3": 31.861,
+          "area_cm2": 72.1,
+          "mass_g": 60.0
+        },
+        {
+          "name": "Rubber Dampener019",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener017",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener018",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener016",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "M3_M2_Screws_Nuts",
+          "material": "stainless_hardware",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 4.0
+        }
+      ]
+    },
+    "fr_shoulder": {
+      "mass_kg": 0.081942,
+      "com_m": [
+        -0.023416,
+        -0.002751,
+        -0.010152
+      ],
+      "parts": [
+        {
+          "name": "Futuba FSH6B007",
+          "material": "petg_15pct",
+          "vol_cm3": 0.902,
+          "area_cm2": 14.74,
+          "mass_g": 1.15
+        },
+        {
+          "name": "Shoulder_Joint_Servohorn_Cap002",
+          "material": "petg_15pct",
+          "vol_cm3": 8.728,
+          "area_cm2": 62.71,
+          "mass_g": 6.27
+        },
+        {
+          "name": "Shoulder_Joint_Ball_Bearing_Pin005",
+          "material": "petg_15pct",
+          "vol_cm3": 0.081,
+          "area_cm2": 1.39,
+          "mass_g": 0.1
+        },
+        {
+          "name": "Shoulder_Joint_Servomount (Mirror #1)001_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 17.695,
+          "area_cm2": 105.25,
+          "mass_g": 11.1
+        },
+        {
+          "name": "SerialBusServo_20kg_Part219",
+          "material": "servo_20kg",
+          "vol_cm3": 31.861,
+          "area_cm2": 72.1,
+          "mass_g": 60.0
+        },
+        {
+          "name": "Rubber Dampener034",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener035",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener026",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener032",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "M3_M2_Screws_Nuts",
+          "material": "stainless_hardware",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 3.0
+        }
+      ]
+    },
+    "fr_upper_leg": {
+      "mass_kg": 0.131889,
+      "com_m": [
+        -0.029256,
+        -0.029682,
+        -0.021268
+      ],
+      "parts": [
+        {
+          "name": "Futuba FSH6B006",
+          "material": "petg_15pct",
+          "vol_cm3": 0.902,
+          "area_cm2": 14.74,
+          "mass_g": 1.15
+        },
+        {
+          "name": "Limb_Servohorn_Mount_long_v006 (Mirror #4)",
+          "material": "petg_15pct",
+          "vol_cm3": 8.543,
+          "area_cm2": 52.81,
+          "mass_g": 5.5
+        },
+        {
+          "name": "Limb_Ball_Bearing_Mount_long_v005 (Mirror #5)",
+          "material": "petg_15pct",
+          "vol_cm3": 8.835,
+          "area_cm2": 51.19,
+          "mass_g": 5.44
+        },
+        {
+          "name": "Body319",
+          "material": "steel_625zz",
+          "vol_cm3": 0.783,
+          "area_cm2": 7.2,
+          "mass_g": 6.15
+        },
+        {
+          "name": "Body335",
+          "material": "steel_625zz",
+          "vol_cm3": 0.36,
+          "area_cm2": 4.52,
+          "mass_g": 2.82
+        },
+        {
+          "name": "SerialBusServo_20kg_Part219",
+          "material": "servo_20kg",
+          "vol_cm3": 31.861,
+          "area_cm2": 72.1,
+          "mass_g": 60.0
+        },
+        {
+          "name": "Rubber Dampener033",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener027",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener024",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener030",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Limb_Top_Shell001 (Mirror #6)_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 38.201,
+          "area_cm2": 189.26,
+          "mass_g": 21.17
+        },
+        {
+          "name": "Limb_Bottom_Shell001 (Mirror #7)_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 49.31,
+          "area_cm2": 176.16,
+          "mass_g": 22.32
+        },
+        {
+          "name": "M3_M2_Screws_Nuts",
+          "material": "stainless_hardware",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 7.0
+        }
+      ]
+    },
+    "fr_lower_leg": {
+      "mass_kg": 0.098184,
+      "com_m": [
+        0.018914,
+        -0.024076,
+        -0.018942
+      ],
+      "parts": [
+        {
+          "name": "Foot_Tip002",
+          "material": "petg_15pct",
+          "vol_cm3": 8.275,
+          "area_cm2": 45.63,
+          "mass_g": 4.93
+        },
+        {
+          "name": "Wrist001 (Mirror #2)",
+          "material": "petg_15pct",
+          "vol_cm3": 36.882,
+          "area_cm2": 170.75,
+          "mass_g": 19.56
+        },
+        {
+          "name": "Wrist_Counterpart001 (Mirror #3)_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 14.706,
+          "area_cm2": 88.05,
+          "mass_g": 9.26
+        },
+        {
+          "name": "Shoulder_Joint_Ball_Bearing_Pin004",
+          "material": "petg_15pct",
+          "vol_cm3": 0.081,
+          "area_cm2": 1.39,
+          "mass_g": 0.1
+        },
+        {
+          "name": "SerialBusServo_20kg_Part219",
+          "material": "servo_20kg",
+          "vol_cm3": 31.861,
+          "area_cm2": 72.1,
+          "mass_g": 60.0
+        },
+        {
+          "name": "Rubber Dampener031",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener029",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener025",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener028",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "M3_M2_Screws_Nuts",
+          "material": "stainless_hardware",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 4.0
+        }
+      ]
+    },
+    "rl_shoulder": {
+      "mass_kg": 0.0819,
+      "com_m": [
+        0.022682,
+        0.002864,
+        -0.010151
+      ],
+      "parts": [
+        {
+          "name": "Futuba FSH6B005",
+          "material": "petg_15pct",
+          "vol_cm3": 0.902,
+          "area_cm2": 14.74,
+          "mass_g": 1.15
+        },
+        {
+          "name": "Shoulder_Joint_Servohorn_Cap001",
+          "material": "petg_15pct",
+          "vol_cm3": 8.728,
+          "area_cm2": 62.71,
+          "mass_g": 6.27
+        },
+        {
+          "name": "Shoulder_Joint_Ball_Bearing_Pin003",
+          "material": "petg_15pct",
+          "vol_cm3": 0.081,
+          "area_cm2": 1.39,
+          "mass_g": 0.1
+        },
+        {
+          "name": "Shoulder_Joint_Servomount (Mirror #1)_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 17.71,
+          "area_cm2": 104.65,
+          "mass_g": 11.06
+        },
+        {
+          "name": "SerialBusServo_20kg_Part219",
+          "material": "servo_20kg",
+          "vol_cm3": 31.861,
+          "area_cm2": 72.1,
+          "mass_g": 60.0
+        },
+        {
+          "name": "Rubber Dampener011",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener010",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener008",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener009",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "M3_M2_Screws_Nuts",
+          "material": "stainless_hardware",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 3.0
+        }
+      ]
+    },
+    "rl_upper_leg": {
+      "mass_kg": 0.131888,
+      "com_m": [
+        -0.029256,
+        0.029658,
+        -0.021268
+      ],
+      "parts": [
+        {
+          "name": "Limb_Servohorn_Mount_long_v006",
+          "material": "petg_15pct",
+          "vol_cm3": 8.543,
+          "area_cm2": 52.81,
+          "mass_g": 5.5
+        },
+        {
+          "name": "Futuba FSH6B004",
+          "material": "petg_15pct",
+          "vol_cm3": 0.902,
+          "area_cm2": 14.74,
+          "mass_g": 1.15
+        },
+        {
+          "name": "Limb_Ball_Bearing_Mount_long_v005",
+          "material": "petg_15pct",
+          "vol_cm3": 8.835,
+          "area_cm2": 51.19,
+          "mass_g": 5.44
+        },
+        {
+          "name": "Limb_Top_Shell001_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 38.199,
+          "area_cm2": 189.26,
+          "mass_g": 21.17
+        },
+        {
+          "name": "Limb_Bottom_Shell001_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 49.31,
+          "area_cm2": 176.16,
+          "mass_g": 22.32
+        },
+        {
+          "name": "Body190",
+          "material": "steel_625zz",
+          "vol_cm3": 0.783,
+          "area_cm2": 7.2,
+          "mass_g": 6.15
+        },
+        {
+          "name": "Body205",
+          "material": "steel_625zz",
+          "vol_cm3": 0.36,
+          "area_cm2": 4.52,
+          "mass_g": 2.82
+        },
+        {
+          "name": "SerialBusServo_20kg_Part219",
+          "material": "servo_20kg",
+          "vol_cm3": 31.861,
+          "area_cm2": 72.1,
+          "mass_g": 60.0
+        },
+        {
+          "name": "Rubber Dampener006",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener007",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener004",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener005",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "M3_M2_Screws_Nuts",
+          "material": "stainless_hardware",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 7.0
+        }
+      ]
+    },
+    "rl_lower_leg": {
+      "mass_kg": 0.098213,
+      "com_m": [
+        0.018916,
+        0.024142,
+        -0.018935
+      ],
+      "parts": [
+        {
+          "name": "Wrist001",
+          "material": "petg_15pct",
+          "vol_cm3": 36.882,
+          "area_cm2": 170.75,
+          "mass_g": 19.56
+        },
+        {
+          "name": "Foot_Tip001",
+          "material": "petg_15pct",
+          "vol_cm3": 8.275,
+          "area_cm2": 45.63,
+          "mass_g": 4.93
+        },
+        {
+          "name": "Wrist_Counterpart001_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 14.9,
+          "area_cm2": 87.93,
+          "mass_g": 9.29
+        },
+        {
+          "name": "Shoulder_Joint_Ball_Bearing_Pin002",
+          "material": "petg_15pct",
+          "vol_cm3": 0.081,
+          "area_cm2": 1.39,
+          "mass_g": 0.1
+        },
+        {
+          "name": "SerialBusServo_20kg_Part219",
+          "material": "servo_20kg",
+          "vol_cm3": 31.861,
+          "area_cm2": 72.1,
+          "mass_g": 60.0
+        },
+        {
+          "name": "Rubber Dampener",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener001",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener002",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener003",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "M3_M2_Screws_Nuts",
+          "material": "stainless_hardware",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 4.0
+        }
+      ]
+    },
+    "rr_shoulder": {
+      "mass_kg": 0.081936,
+      "com_m": [
+        0.022652,
+        -0.002744,
+        -0.010117
+      ],
+      "parts": [
+        {
+          "name": "Shoulder_Joint_Servomount003_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 17.616,
+          "area_cm2": 105.38,
+          "mass_g": 11.09
+        },
+        {
+          "name": "Futuba FSH6B009",
+          "material": "petg_15pct",
+          "vol_cm3": 0.902,
+          "area_cm2": 14.74,
+          "mass_g": 1.15
+        },
+        {
+          "name": "Shoulder_Joint_Servohorn_Cap003",
+          "material": "petg_15pct",
+          "vol_cm3": 8.728,
+          "area_cm2": 62.71,
+          "mass_g": 6.27
+        },
+        {
+          "name": "Shoulder_Joint_Ball_Bearing_Pin007",
+          "material": "petg_15pct",
+          "vol_cm3": 0.081,
+          "area_cm2": 1.39,
+          "mass_g": 0.1
+        },
+        {
+          "name": "SerialBusServo_20kg_Part219",
+          "material": "servo_20kg",
+          "vol_cm3": 31.861,
+          "area_cm2": 72.1,
+          "mass_g": 60.0
+        },
+        {
+          "name": "Rubber Dampener048",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener047",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener046",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener049",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "M3_M2_Screws_Nuts",
+          "material": "stainless_hardware",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 3.0
+        }
+      ]
+    },
+    "rr_upper_leg": {
+      "mass_kg": 0.131889,
+      "com_m": [
+        -0.029256,
+        -0.029682,
+        -0.021268
+      ],
+      "parts": [
+        {
+          "name": "Futuba FSH6B008",
+          "material": "petg_15pct",
+          "vol_cm3": 0.902,
+          "area_cm2": 14.74,
+          "mass_g": 1.15
+        },
+        {
+          "name": "Limb_Servohorn_Mount_long_v006 (Mirror #4)001",
+          "material": "petg_15pct",
+          "vol_cm3": 8.543,
+          "area_cm2": 52.81,
+          "mass_g": 5.5
+        },
+        {
+          "name": "Limb_Ball_Bearing_Mount_long_v005 (Mirror #5)001",
+          "material": "petg_15pct",
+          "vol_cm3": 8.835,
+          "area_cm2": 51.19,
+          "mass_g": 5.44
+        },
+        {
+          "name": "Body438",
+          "material": "steel_625zz",
+          "vol_cm3": 0.783,
+          "area_cm2": 7.2,
+          "mass_g": 6.15
+        },
+        {
+          "name": "Body464",
+          "material": "steel_625zz",
+          "vol_cm3": 0.36,
+          "area_cm2": 4.52,
+          "mass_g": 2.82
+        },
+        {
+          "name": "SerialBusServo_20kg_Part219",
+          "material": "servo_20kg",
+          "vol_cm3": 31.861,
+          "area_cm2": 72.1,
+          "mass_g": 60.0
+        },
+        {
+          "name": "Rubber Dampener045",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener039",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener037",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener042",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Limb_Top_Shell001 (Mirror #6)001_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 38.201,
+          "area_cm2": 189.26,
+          "mass_g": 21.17
+        },
+        {
+          "name": "Limb_Bottom_Shell001 (Mirror #7)001_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 49.31,
+          "area_cm2": 176.16,
+          "mass_g": 22.32
+        },
+        {
+          "name": "M3_M2_Screws_Nuts",
+          "material": "stainless_hardware",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 7.0
+        }
+      ]
+    },
+    "rr_lower_leg": {
+      "mass_kg": 0.098184,
+      "com_m": [
+        0.018914,
+        -0.024076,
+        -0.018942
+      ],
+      "parts": [
+        {
+          "name": "Foot_Tip003",
+          "material": "petg_15pct",
+          "vol_cm3": 8.275,
+          "area_cm2": 45.63,
+          "mass_g": 4.93
+        },
+        {
+          "name": "Wrist001 (Mirror #2)001",
+          "material": "petg_15pct",
+          "vol_cm3": 36.882,
+          "area_cm2": 170.75,
+          "mass_g": 19.56
+        },
+        {
+          "name": "Wrist_Counterpart001 (Mirror #3)001_20kg",
+          "material": "petg_15pct",
+          "vol_cm3": 14.706,
+          "area_cm2": 88.05,
+          "mass_g": 9.26
+        },
+        {
+          "name": "Shoulder_Joint_Ball_Bearing_Pin006",
+          "material": "petg_15pct",
+          "vol_cm3": 0.081,
+          "area_cm2": 1.39,
+          "mass_g": 0.1
+        },
+        {
+          "name": "SerialBusServo_20kg_Part219",
+          "material": "servo_20kg",
+          "vol_cm3": 31.861,
+          "area_cm2": 72.1,
+          "mass_g": 60.0
+        },
+        {
+          "name": "Rubber Dampener043",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener040",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener038",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "Rubber Dampener041",
+          "material": "petg_15pct",
+          "vol_cm3": 0.065,
+          "area_cm2": 1.95,
+          "mass_g": 0.08
+        },
+        {
+          "name": "M3_M2_Screws_Nuts",
+          "material": "stainless_hardware",
+          "vol_cm3": 0.0,
+          "area_cm2": 0.0,
+          "mass_g": 4.0
+        }
+      ]
+    }
+  }
+}
