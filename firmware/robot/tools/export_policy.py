@@ -60,13 +60,22 @@ def walk_level_of(path):
         return bool(json.load(f).get("walk_level", False))
 
 
+def trot_residual_of(path):
+    dj = os.path.join(os.path.dirname(os.path.abspath(path)), "deploy.json")
+    if not os.path.exists(dj):
+        return False
+    with open(dj) as f:
+        return bool(json.load(f).get("trot_residual", False))
+
+
 def export(key, path, recover):
     layers = load(path)
     alpha = act_filter_of(path)
+    trot_res = trot_residual_of(path)
     n_in, n_out = layers[0][0].shape[1], layers[-1][0].shape[0]
-    assert n_out == 12 and n_in in ((48,) if key == "hind" else (45, 46)), f"{path}: mang {n_in}->{n_out} khong dung"
+    assert n_out == 12 and n_in in ((48,) if (key == "hind" or trot_res) else (45, 46)), f"{path}: mang {n_in}->{n_out} khong dung"
     assert max(w.shape[0] for w, _ in layers) <= 256, "lop rong hon MAX_WIDTH = 256"
-    task = key if key in ("biped", "hind") else ("jump" if n_in == 46 else "loco")
+    task = key if key in ("biped", "hind") else ("loco" if trot_res else ("jump" if n_in == 46 else "loco"))
     assert not (task == "biped" and n_in != 45), "mang biped phai co 45 ngo vao"
 
     src, dense, quant = "", [], []
@@ -88,7 +97,8 @@ def export(key, path, recover):
     src += f"static const Dense {key}_layers[] = {{{', '.join(dense)}}};\n"
     src += arr(key + "_q0", "float", q0, 12) + arr(key + "_tin", "float", x, 9) + arr(key + "_tout", "float", y, 12)
     src += (f"static const Policy {key}_policy = {{\"{key}\", (Task){TASK[task]}, {str(recover).lower()}, {n_in}, "
-            f"{len(layers)}, {key}_layers, {key}_q0, 8, {key}_tin, {key}_tout, {alpha:.4f}f, {str(walk_level_of(path)).lower()}}};\n\n")
+            f"{len(layers)}, {key}_layers, {key}_q0, 8, {key}_tin, {key}_tout, {alpha:.4f}f, "
+            f"{str(walk_level_of(path)).lower()}, {str(trot_res).lower()}}};\n\n")
     size = sum(w.size + 8 * w.shape[0] for w, _ in layers)
     print(f"{key}: {path} | {n_in} ngo vao, task {task}, recover {recover}, loc lenh {alpha:g} | "
           f"{size / 1024:.0f} KB | sai so int8 tren mau {err:.4f}")

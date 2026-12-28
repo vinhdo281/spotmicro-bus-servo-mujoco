@@ -68,16 +68,23 @@ SHOULDERS, FRONT, REAR = [0, 3, 6, 9], [1, 2, 4, 5], [7, 8, 10, 11]
 WIDE_12 = np.array([v for w in vmc_mod.WIDE_SIGN for v in (w, 0.0, 0.0)])
 TAU_MAX = float(bo.TAU)
 GEOM = {"L1": vmc_mod.L1, "L2": vmc_mod.L2, "HX": vmc_mod.HIP_X, "HZ": vmc_mod.HIP_Z, "FY": vmc_mod.FOOT_Y}      # drawing on the page
-LIMITS = {"stand4": [0, 0, 0, 0, 0, 0], "biped": [-0.08, 0.15, 0.0, 0.0, -0.5, 0.5], "quad": [-0.35, 0.45, -0.2, 0.2, -0.8, 0.8]}
-KEY_CMD = {"biped": (0.12, 0.06, 0.4), "quad": (0.35, 0.25, 0.6)}      # forward, backward, turn while an arrow is held
+LIMITS = {"stand4": [0, 0, 0, 0, 0, 0], "calib": [0, 0, 0, 0, 0, 0], "biped": [-0.08, 0.15, 0.0, 0.0, -0.5, 0.5], "quad": [-0.35, 0.45, -0.2, 0.2, -0.8, 0.8]}
+CALIB_FILE = os.path.join(HERE, "servo_calib.json")
+# Optimal assembly pose (rad) for mounting servo horns WITHOUT a protractor (all joints aligned to 90 deg squares):
+# shoulder 0 deg (vertical 90 deg), hip -44.34 deg (thigh straight down 90 deg), knee -2.48 deg (shank 90 deg to thigh)
+CALIB_MOUNT_90 = [0.0, math.radians(-44.34), math.radians(-2.48)] * 4
+KEY_CMD = {"biped": (0.12, 0.06, 0.4, 0.0), "quad": (0.35, 0.25, 0.6, 0.16)}      # forward, backward, turn, strafe while keys are held
 DEMO = {"biped": [(3, 0, 0, 0), (5, 0.10, 0, 0), (3, 0, 0, 0), (4, 0, 0, 0.3), (3, 0, 0, 0), (4, 0, 0, -0.3), (3, 0, 0, 0), (4, -0.06, 0, 0)],
-        "quad": [(3, 0, 0, 0), (5, 0.30, 0, 0), (3, 0, 0, 0), (4, 0, 0, 0.6), (3, 0, 0, 0), (4, -0.20, 0, 0), (4, 0, -0.15, 0)]}
+        "quad": [(2.5, 0, 0, 0), (4.5, 0.30, 0, 0), (2.5, 0, 0, 0), (4.0, 0, 0.16, 0), (2.0, 0, 0, 0), (4.0, 0, -0.16, 0),
+                 (2.5, 0, 0, 0), (4.0, 0, 0, 0.6), (2.5, 0, 0, 0), (4.0, -0.20, 0, 0)]}
+# Dedicated left / right sideways walking scenario (4-leg mode: stand -> strafe left -> stand -> strafe right)
+STRAFE_DEMO = [(2.0, 0.0, 0.0, 0.0), (4.5, 0.0, 0.16, 0.0), (2.0, 0.0, 0.0, 0.0), (4.5, 0.0, -0.16, 0.0)]
 # s11/7700 (2026-12-22): stand-up 0/48 randomised falls, full eval 141/137 of 144 (s4: 143/126), 0.4 N 6/6, stand-up
 # shaking 0.23 deg, after walking 0.13 deg, folded front legs quiet, 0.086/0.116 m/s for 0.10/0.15 (s4 0.103/0.146).
 # Fallback: runs/facet12_smooth_s9/model_6999.pt (slower, 0.4 N 5/6). s4/6000 was robust but flapped the front knees.
 DEFAULT_BIPED = os.path.join(HERE, "runs", "facet12_smooth_s11", "model_7700.pt")
-# = firmware walk policy since 2026-12-24 (before: runs/walk_smooth_v2/model_6700.pt)
-DEFAULT_QUAD = os.path.join(HERE, "runs", "walk_terrain_v4", "model_9700.pt")
+# Stage-5 Champion: Exact deployable TPU boot (facet_12_12_p5) + Asymmetric 68-dim Critic + 1cm 3D rough terrain + DC-motor DR + PID HeadingHold (2026-12-28)
+DEFAULT_QUAD = os.path.join(HERE, "runs", "walk_natural_v7", "model_champion.pt")
 # firmware robot.cpp: fall test while on 2 legs (checkSafety, ST_HIND: no height sensor) and the catch after such a fall
 FW_TILT_MAX, FW_ROLL_MAX = 0.50, 0.45                                   # cfg::HIND_TILT_MAX, HIND_ROLL_MAX
 CATCH_TIME, CATCH_UP_LO, CATCH_UP_HI, CATCH_GY = 1.0, 0.30, 0.85, 0.45  # robot.cpp CATCH_*
@@ -118,7 +125,13 @@ def quad_choices() -> list[dict]:
     while standing, so they are left out. Terrain runs (all with vmc.WalkLevel):
     walk_terrain_v4/9700 climbs 1.5 cm steps 8/8 (v3/8500: 0) at 0.2 m/s and 2 cm steps at 0.4 m/s; v4/9800..9999 keep
     stepping after a stop on a side slope, so they are left out."""
-    items = [("walk_terrain_v4", "model_9700.pt", "đang có trong firmware (chưa nạp): địa hình, leo bậc, VMC giữ roll khi đi")]
+    items = [("walk_natural_v7", "model_champion.pt", "Champion Stage-5: đế TPU thực tế + địa hình 1cm + bậc 2cm + PID khóa vai"),
+             ("walk_natural_v6", "model_best.pt", "Stage-4B: đi ngang yaw < 2° + địa hình 1cm"),
+             ("walk_natural_v5", "model_best.pt", "Stage-4A: Asymmetric Critic 68 chiều + trễ UART 0–40ms"),
+             ("walk_natural_v4", "model.pt", "Stage-3: địa hình 2cm + đẩy 13.5N"),
+             ("walk_natural_v2", "model_best.pt", "Stage-1 (Before): đi đa hướng nền phẳng"),
+             ("walk_natural_v1", "model_best.pt", "trước: tư thế đứng tự nhiên, bước êm, nhấc chân cao"),
+             ("walk_terrain_v4", "model_9700.pt", "cũ (trong firmware): địa hình, leo bậc, VMC giữ roll khi đi")]
     items += [("walk_smooth_v2", "model_6700.pt", "nền phẳng, êm nhất; bản firmware trước"),
               ("walk_terrain_v3", "model_8500.pt", "địa hình v3, bước thấp hơn, êm hơn")]
     items += [("walk_terrain_v2", "model_8200.pt", "địa hình v2, chưa có lớp giữ roll"),
@@ -145,7 +158,8 @@ class QuadWalk:
         self.hi = np.array(lv.JOINT_HI_3 * 4)
         self.vmax = lv.SERVO_VMAX
         # anti-jitter action low-pass the policy was trained with (deploy.json next to the checkpoint; 1 = none)
-        self.act_filter, self.walk_level = 1.0, False
+        self.act_filter, self.walk_level, self.calib, self.native_gait, self.trot_residual, self.omni_strafe = 1.0, False, "nosole_v2", False, False, False
+        self.res_scale = np.array(vmc_mod.TROT_RES_SCALE, np.float32)
         dj = os.path.join(os.path.dirname(ckpt), "deploy.json")
         if os.path.exists(dj):
             import json
@@ -153,7 +167,12 @@ class QuadWalk:
                 dep = json.load(f)
             self.act_filter = float(dep.get("act_filter", 1.0))
             self.walk_level = bool(dep.get("walk_level", False))    # trained with the roll-levelling layer (vmc.WalkLevel)
-        self.wide_on = self.kick_on = True      # wide stance, stall kick (vmc.py); same switches as the firmware
+            self.calib = str(dep.get("calib", "nosole_v2"))
+            self.native_gait = bool(dep.get("native_gait", False))  # trained natively with high lift & direct yaw (skip RearLift/TurnShoulder hacks)
+            self.trot_residual = bool(dep.get("trot_residual", False))
+            self.omni_strafe = bool(dep.get("omni_strafe", False))  # natively trained on vy sideways walking + yaw hold
+        self.wide_on = False                    # keep shoulders locked vertical (0 rad / 90 deg) unless turning yaw
+        self.kick_on = True                     # stall kick (vmc.py); same switches as the firmware
         self.lift_on = self.turn_on = self.feel_on = False  # rear foot lift, shoulder turning, servo-feedback footing (vmc.py)
         self.reset()
 
@@ -161,12 +180,16 @@ class QuadWalk:
         self.last = np.zeros(12, np.float32)
         self.cmd = np.zeros(3, np.float32)
         self.cmd_eff = np.zeros(3, np.float32)
-        self.hh_on, self.hh_ref, self.expert_on = False, 0.0, False
+        self.hh_on, self.hh_ref, self.hh_int, self.expert_on = False, 0.0, 0.0, False
+        self.pid_hh = True                      # Anti-windup PID HeadingHold + locked-shoulder differential steering
         self.vmc_on, self.still_t = False, 0.0
         self.vmc_ctl = vmc_mod.StandVmc()
         self.wl = vmc_mod.WalkLevel()
+        self.wvmc = vmc_mod.WalkVmc()
+        self.strafe = vmc_mod.StrafeGait()
         self.wide, self.watch, self.kick = 0.0, vmc_mod.FeetWatch(), vmc_mod.StallKick()
         self.lift, self.turn = vmc_mod.RearLift(), vmc_mod.TurnShoulder()
+        self.phase, self.gait_amp = 0.0, 0.0
 
     def target(self, d, user: np.ndarray, noise: float, rng, expert: bool = True,
                tgt_now: np.ndarray | None = None, use_vmc: bool = False, tgt_act: np.ndarray | None = None) -> np.ndarray:
@@ -183,7 +206,7 @@ class QuadWalk:
         self.cmd = (self.cmd + 0.3 * (user.astype(np.float32) - self.cmd)).astype(np.float32)
         self.cmd[np.abs(self.cmd) < 0.005] = 0.0
         cmd = self.cmd.copy()
-        cmd_eff = lv.calibrate_cmd(cmd, "nosole_v2")
+        cmd_eff = lv.calibrate_cmd(cmd, self.calib)
         mat = np.zeros(9)
         mujoco.mju_quat2Mat(mat, d.qpos[3:7])
         w, x, y, z = d.qpos[3:7]
@@ -191,10 +214,29 @@ class QuadWalk:
         hh = abs(cmd[2]) <= 0.05 and mat[8] > 0.85
         if hh and not self.hh_on:
             self.hh_ref = yaw
+            self.hh_int = 0.0
         self.hh_on = hh
+        diff_wz = 0.0
         if hh:
             err = math.atan2(math.sin(self.hh_ref - yaw), math.cos(self.hh_ref - yaw))
-            cmd_eff[2] = cmd[2] + float(np.clip(lv.HEADING_HOLD_KP * err, -lv.HEADING_HOLD_MAX, lv.HEADING_HOLD_MAX))
+            strafing_hh = abs(float(cmd[1])) >= 0.015
+            moving_hh = abs(float(cmd[0])) >= 0.015 or strafing_hh
+            if self.pid_hh and moving_hh:
+                kp_hh = 3.4 if strafing_hh else 2.6
+                ki_hh = 1.6 if strafing_hh else 1.8
+                kd_hh = 0.14
+                mx_hh = 0.60 if strafing_hh else 0.55
+                self.hh_int = float(np.clip(self.hh_int + ki_hh * err * STEP, -0.32, 0.32))
+                u_hh = float(np.clip(kp_hh * err + self.hh_int - kd_hh * float(d.qvel[5]), -mx_hh, mx_hh))
+                cmd_eff[2] = float(cmd[2]) + u_hh
+                diff_wz = u_hh
+            else:
+                self.hh_int *= 0.90
+                kp_hh = 3.2 if strafing_hh else lv.HEADING_HOLD_KP
+                mx_hh = 0.55 if strafing_hh else lv.HEADING_HOLD_MAX
+                cmd_eff[2] = cmd[2] + float(np.clip(kp_hh * err, -mx_hh, mx_hh))
+        else:
+            self.hh_int = 0.0
         obs = lv.build_obs(d, cmd_eff, self.last, 0.0)
         obs[9:21] -= wide.astype(obs.dtype)
         self.wide = vmc_mod.wide_step(self.wide, ok and self.wide_on, STEP)
@@ -208,7 +250,8 @@ class QuadWalk:
         # ---- VMC hand-over (firmware Robot::tick does the same with its IMU estimate) ----
         g, w_gyro = obs[0:3].astype(np.float64), obs[3:6].astype(np.float64) / 0.25
         tilt, rate = math.hypot(g[0], g[1]), math.hypot(w_gyro[0], w_gyro[1])
-        standing = use_vmc and not np.any(np.abs(user) > 0.005) and not np.any(self.cmd != 0.0)
+        idle = not np.any(np.abs(user) > 0.005) and not np.any(self.cmd != 0.0)
+        standing = use_vmc and idle
         if self.vmc_on and not (standing and tilt < vmc_mod.EXIT_TILT and rate < vmc_mod.EXIT_RATE):
             self.vmc_on, self.still_t = False, 0.0
             if tgt_now is not None:             # policy resumes from the command VMC was sending
@@ -216,27 +259,54 @@ class QuadWalk:
                 if self.walk_level:             # ... whose left / right height difference moves into the walking layer
                     self.wl.reset(vmc_mod.walk_level_of(tgt_now), g[1])
                     base = vmc_mod.walk_level_targets(tgt_now, -self.wl.D)
-                self.last = np.clip(base / self.act_scale, -1.0, 1.0).astype(np.float32)
+                elif self.trot_residual:
+                    z4 = [vmc_mod.HIP_Z[i] + vmc_mod.fk(float(tgt_now[3 * i + 1]), float(tgt_now[3 * i + 2]))[1] for i in range(4)]
+                    dp0 = float(np.clip(0.25 * (z4[0] + z4[1] - z4[2] - z4[3]), -vmc_mod.WV_ZMAX, vmc_mod.WV_ZMAX))
+                    dr0 = float(np.clip(0.25 * (z4[0] - z4[1] + z4[2] - z4[3]), -vmc_mod.WV_ZMAX, vmc_mod.WV_ZMAX))
+                    self.wvmc.reset(dp0, dr0, g[0], g[1])
+                self.last = np.zeros(12, np.float32) if self.trot_residual else np.clip(base / self.act_scale, -1.0, 1.0).astype(np.float32)
                 obs[33:45] = self.last
         if (not self.vmc_on and self.still_t >= vmc_mod.ENTER_STILL_S and tgt_now is not None
-                and vmc_mod.vmc_may_start(tgt_now, self.wl.D if self.walk_level else 0.0, self.watch,
-                                          self.still_t - vmc_mod.ENTER_STILL_S)):
+                and vmc_mod.vmc_may_start(tgt_now, self.wl.D if self.walk_level else (self.wvmc.Dr if self.trot_residual else 0.0),
+                                          self.watch, self.still_t - vmc_mod.ENTER_STILL_S)):
             self.vmc_on = True
             self.vmc_ctl.start(tgt_now, g)      # the feet stay where the servos are commanded now
         if self.vmc_on:
             if self.feel_on and tgt_act is not None:            # servo feedback: all four feet on the ground
                 self.vmc_ctl.feel(tgt_act - wide, obs[9:21], STEP)
-            raw = self.vmc_ctl.step(g, w_gyro, STEP)
+            raw = self.vmc_ctl.step(g, w_gyro, STEP, home=True)
             self.lift.reset()
             self.turn.reset()
-            self.last = np.clip(raw / self.act_scale, -1.0, 1.0).astype(np.float32)
+            self.strafe.reset()
+            self.gait_amp = 0.0
+            self.last = np.zeros(12, np.float32) if self.trot_residual else np.clip(raw / self.act_scale, -1.0, 1.0).astype(np.float32)
             self.expert_on = False
             self.cmd_eff = cmd_eff
             return raw + wide
-        ob = torch.from_numpy(obs.astype(np.float32)).unsqueeze(0)
+        # When idle with VMC turned off, once feet are roughly level draw all joints smoothly toward q = 0
+        if not use_vmc and idle and not self.expert_on and obs[2] < -0.9 and tgt_now is not None:
+            if vmc_mod.feet_down(tgt_now, 0.0, 0.02):
+                raw = tgt_now * (1.0 - STEP / (0.35 + STEP))
+                self.lift.reset()
+                self.turn.reset()
+                self.gait_amp = 0.0
+                self.last = np.zeros(12, np.float32) if self.trot_residual else np.clip(raw / self.act_scale, -1.0, 1.0).astype(np.float32)
+                self.cmd_eff = cmd_eff
+                return raw
+        ob46 = torch.from_numpy(obs.astype(np.float32)).unsqueeze(0)
+        if self.trot_residual:
+            mv_b = abs(float(cmd[0])) >= 0.015 or abs(float(cmd[1])) >= 0.015 or abs(float(cmd[2])) >= vmc_mod.TURN_WZ
+            self.gait_amp = min(1.0, self.gait_amp + STEP / 0.35) if mv_b else max(0.0, self.gait_amp - STEP / 0.35)
+            if self.gait_amp > 0.01:
+                self.phase = (self.phase + STEP / vmc_mod.TROT_T) % 1.0
+            ph2 = 2.0 * math.pi * self.phase
+            clk = torch.tensor([[math.sin(ph2) * self.gait_amp, math.cos(ph2) * self.gait_amp]], dtype=torch.float32)
+            ob = torch.cat([ob46, clk], dim=1)
+        else:
+            ob = ob46
         with torch.no_grad():
             act = self.actor(ob).squeeze(0).numpy().clip(-1.0, 1.0)
-            e_act, e_on = lv.expert_action_from_obs(ob)
+            e_act, e_on = lv.expert_action_from_obs(ob46)
         self.expert_on = bool(e_on[0]) and expert
         if self.expert_on:
             act = e_act[0].numpy()          # keyframe recovery drives the servos directly
@@ -244,19 +314,62 @@ class QuadWalk:
             act = self.last + self.act_filter * (act - self.last)
         self.last = act.astype(np.float32)
         blend = float(np.clip((0.80 + obs[2]) / 0.35, 0.0, 1.0))
-        raw = act * (self.act_scale + blend * (self.rec_scale - self.act_scale))
-        if obs[2] < -0.75 and abs(cmd[1]) < 0.02 and abs(cmd[2]) < 0.02:
+        strafing = abs(float(cmd[1])) >= 0.015
+        yawing = abs(float(cmd[2])) >= vmc_mod.TURN_WZ
+        if self.trot_residual and not self.omni_strafe and not self.expert_on and strafing and obs[2] < -0.75:
+            # Fallback for v1 (trained without vy): use analytical VMC StrafeGait
+            yaw_err = math.atan2(math.sin(self.hh_ref - yaw), math.cos(self.hh_ref - yaw)) if hh else 0.0
+            raw = self.strafe.step(float(cmd[0]), float(cmd[1]), float(cmd[2]), yaw_err, g, w_gyro, STEP)
+            self.last = np.zeros(12, np.float32)
+            self.gait_amp = 0.0
+            self.cmd_eff = cmd_eff
+            self.still_t = 0.0
+            return raw + wide
+        self.strafe.reset()
+        if self.trot_residual and not self.expert_on:
+            # Feed closed-loop PID heading-hold cmd_eff[2] into trot_ref: shoulder yaw when strafing, locked-shoulder differential stride when walking straight!
+            wz_ref = float(cmd[2]) if yawing else (float(cmd_eff[2]) if strafing else 0.0)
+            q_ref = vmc_mod.trot_ref(
+                self.phase,
+                float(cmd[0]),
+                wz_ref,
+                self.gait_amp,
+                vy=float(cmd[1]) if self.omni_strafe else 0.0,
+                diff_wz=diff_wz if (self.pid_hh and not yawing and not strafing) else 0.0,
+            )
+            raw = q_ref + act * self.res_scale
+        else:
+            raw = act * (self.act_scale + blend * (self.rec_scale - self.act_scale))
+        lat_sh = yawing or strafing
+        if obs[2] < -0.75 and not self.expert_on and not lat_sh:
             raw[SHOULDERS] = 0.0
         if self.walk_level:                     # body level in roll while walking, same law as in training
             raw = vmc_mod.walk_level_targets(raw, self.wl.step(g, obs[2] < -0.85 and expert and not self.expert_on, STEP))
+        elif self.trot_residual and use_vmc:    # 2-axis pitch+roll VMC levelling while walking on slopes/uneven ground
+            dp, dr, dx_v = self.wvmc.step(g, w_gyro, obs[2] < -0.82 and expert and not self.expert_on, STEP)
+            raw = vmc_mod.walk_vmc_targets(raw, dp, dr, dx_v)
         if self.expert_on or not expert or obs[2] > -0.85:
             self.lift.reset()
             self.turn.reset()
         else:
-            raw = self.lift.step(raw, self.lift_on and cmd[0] > vmc_mod.LIFT_VX, STEP)
-            raw = self.turn.step(raw, float(cmd[2]), float(w_gyro[2]), self.turn_on, STEP)
+            if not self.native_gait:
+                raw = self.lift.step(raw, self.lift_on and cmd[0] > vmc_mod.LIFT_VX, STEP)
+                raw = self.turn.step(raw, float(cmd[2]), float(w_gyro[2]), self.turn_on, STEP)
+            if lat_sh:
+                # Preserve standing body height while shoulders abduct during yaw or sideways walking (1 - cos(sh))
+                _, zn = vmc_mod.fk(0.0, 0.0)
+                fade = min(1.0, max(abs(float(cmd[2])) / 0.25, abs(float(cmd[1])) / 0.10))
+                for i in range(4):
+                    c_sh = max(math.cos(float(raw[3 * i])), 0.80)
+                    dz_comp = fade * min(0.014, abs(zn) * (1.0 - c_sh))
+                    if dz_comp > 1e-4:
+                        x_f, z_f = vmc_mod.fk(float(raw[3 * i + 1]), float(raw[3 * i + 2]))
+                        h0, k0 = vmc_mod.ik(x_f, z_f)
+                        h1, k1 = vmc_mod.ik(x_f, z_f - dz_comp)
+                        raw[3 * i + 1] += math.atan2(math.sin(h1 - h0), math.cos(h1 - h0))
+                        raw[3 * i + 2] += (k1 - k0)
         self.cmd_eff = cmd_eff
-        quiet = (standing and not self.expert_on and obs[2] < -0.9 and tilt < vmc_mod.ENTER_TILT
+        quiet = (idle and not self.expert_on and obs[2] < -0.9 and tilt < vmc_mod.ENTER_TILT
                  and rate < vmc_mod.ENTER_RATE)
         self.still_t = self.still_t + STEP if quiet else 0.0
         return raw + wide
@@ -304,6 +417,8 @@ class Panel:
         self.load = np.full(4, 0.25)                            # load share of each foot as the servos feel it
         self.catch_t = None             # >= 0: just fell from 2 legs, front legs catch before the keyframes (firmware)
         self.mode, self.prog, self.paused = "stand4", "manual", False
+        self.calib_q = np.zeros(12, dtype=np.float64)           # target joint angles [rad] while in calib preview mode
+        self.calib_cfg = self._load_calib_cfg()                 # id/sign/zero/rangeDeg synced with firmware calib.h
         self.slider = np.zeros(3)
         self.keys_page: set[str] = set()
         self.keys_mj: set[str] = set()
@@ -358,8 +473,33 @@ class Panel:
         except Exception:           # a console that cannot print Vietnamese must not stop the simulation
             pass
 
+    def _load_calib_cfg(self) -> dict:
+        default = {
+            "rangeDeg": 270,
+            "id": list(range(1, 13)),
+            "sign": [1] * 12,
+            "zero": [1500] * 12,
+        }
+        if os.path.isfile(CALIB_FILE):
+            try:
+                with open(CALIB_FILE, encoding="utf-8") as f:
+                    d = json.load(f)
+                for k in ("rangeDeg", "id", "sign", "zero"):
+                    if k in d:
+                        default[k] = d[k]
+            except Exception:
+                pass
+        return default
+
+    def _save_calib_cfg(self) -> None:
+        with open(CALIB_FILE, "w", encoding="utf-8") as f:
+            json.dump(self.calib_cfg, f, indent=2)
+
+    def _counts_per_rad(self) -> float:
+        return 2000.0 / math.radians(max(90.0, min(360.0, float(self.calib_cfg.get("rangeDeg", 270)))))
+
     def family(self) -> str:
-        return {"biped": "biped", "sit": "biped", "quad": "quad"}.get(self.mode, "stand4")
+        return {"biped": "biped", "sit": "biped", "quad": "quad", "calib": "calib"}.get(self.mode, "stand4")
 
     def mat(self) -> np.ndarray:
         m = np.zeros(9)
@@ -428,6 +568,7 @@ class Panel:
         s.t, s.t_rate, s.gait = 0.0, 1.0, 0.0
         s.cmd = np.zeros(3, np.float32)
         s.hold = biped_ref.HeadingHold()
+        s.stab = biped_ref.BipedStabilizer()
         s.slope_est.seal()              # ground slope measured during the 4-leg hold
         s.last = np.zeros(12, np.float32)
         s.act_f = np.zeros(12, np.float32)
@@ -439,6 +580,15 @@ class Panel:
         return self.mode in ("biped", "sit") and self.sim.t > biped_ref.T_SIT
 
     def request_mode(self, mode: str):
+        if mode == "calib":
+            self.mode, self.after, self.prog = "calib", None, "manual"
+            self.slider = np.zeros(3)
+            self.calib_q = np.clip(self.d.qpos[7:19].copy(), bo.LO, bo.HI)
+            self.note("Chế độ Calib Servo: chỉnh từng khớp hoặc xem góc lắp chuẩn 90°")
+            return
+        if self.mode == "calib" and mode in ("stand4", "quad", "biped", "lie"):
+            self.enter_stand4(after=None if mode == "stand4" else mode)
+            return
         if self.mode == "lie" and mode in ("stand4", "quad", "biped"):
             self.lie_dir, self.after = -1, mode         # get up first
             self.note("Từ tư thế nằm: đẩy thân lên rồi " + {"stand4": "đứng 4 chân", "quad": "đi 4 chân", "biped": "đứng 2 chân"}[mode])
@@ -585,7 +735,13 @@ class Panel:
     def user_cmd(self) -> np.ndarray:
         fam = self.family()
         lim = LIMITS[fam]
-        if self.prog == "demo" and fam in DEMO:
+        if self.prog == "strafe" and fam == "quad":
+            sched = STRAFE_DEMO
+            self.demo_t += STEP
+            if self.demo_t >= sched[self.demo_i][0]:
+                self.demo_t, self.demo_i = 0.0, (self.demo_i + 1) % len(sched)
+            c = np.array(sched[self.demo_i][1:], dtype=np.float64)
+        elif self.prog == "demo" and fam in DEMO:
             sched = DEMO[fam]
             ready = fam == "quad" or (self.mode == "biped" and self.sim.t > biped_ref.T_UP + 0.3)
             if ready:
@@ -600,6 +756,7 @@ class Panel:
         if kc and keys:
             c[:] = 0.0
             c[0] += kc[0] * ("up" in keys) - kc[1] * ("down" in keys)
+            c[1] += kc[3] * ("s_left" in keys) - kc[3] * ("s_right" in keys)
             c[2] += kc[2] * ("left" in keys) - kc[2] * ("right" in keys)
         return np.array([np.clip(c[0], lim[0], lim[1]), np.clip(c[1], lim[2], lim[3]), np.clip(c[2], lim[4], lim[5])])
 
@@ -628,6 +785,10 @@ class Panel:
             (self.keys_page.add if e.get("down") else self.keys_page.discard)(str(e.get("key")))
         elif op == "program":
             self.prog, self.demo_i, self.demo_t = str(e.get("name", "manual")), 0, 0.0
+            if self.prog == "strafe":
+                if self.mode != "quad":
+                    self.request_mode("quad")
+                self.note("Kịch bản đi ngang: dừng → sang trái → dừng → sang phải (lặp lại)")
         elif op == "push":
             self.push(e.get("dir", "fwd"), e.get("N", self.k["push_N"]), e.get("ms", self.k["push_ms"]))
         elif op == "pause":
@@ -636,6 +797,70 @@ class Panel:
             self.load_biped(str(e.get("path")))
         elif op == "quad_policy":
             self.load_quad(str(e.get("path")))
+        elif op == "calib":
+            act = str(e.get("act", ""))
+            if act == "enter":
+                self.request_mode("calib")
+            elif act == "exit":
+                self.enter_stand4()
+            elif act == "pose":
+                which = str(e.get("which", "zero"))
+                if self.mode != "calib":
+                    self.request_mode("calib")
+                if which == "zero":
+                    self.calib_q[:] = 0.0
+                    self.note("Calib: đưa cả 12 khớp về góc 0 chuẩn (đứng tự nhiên)")
+                elif which == "mount90":
+                    self.calib_q[:] = np.array(CALIB_MOUNT_90, dtype=np.float64)
+                    self.note("Calib: góc lắp 90° (vai 0°, hông -44.34° thẳng đứng, gối -2.48° vuông góc chữ L)")
+                elif which == "mid1500":
+                    cpr = self._counts_per_rad()
+                    for j in range(12):
+                        sgn = 1 if int(self.calib_cfg["sign"][j]) >= 0 else -1
+                        z = int(self.calib_cfg["zero"][j])
+                        self.calib_q[j] = float(np.clip(sgn * (1500 - z) / cpr, bo.LO[j], bo.HI[j]))
+                    self.note("Calib: đưa tất cả về xung 1500 (tâm cơ khí 270°)")
+            elif act == "set_q":
+                j = int(e.get("j", -1))
+                deg = float(e.get("deg", 0.0))
+                if 0 <= j < 12:
+                    if self.mode != "calib":
+                        self.request_mode("calib")
+                    self.calib_q[j] = float(np.clip(math.radians(deg), bo.LO[j], bo.HI[j]))
+            elif act == "jog":
+                j = int(e.get("j", -1))
+                ddeg = float(e.get("ddeg", 0.0))
+                if 0 <= j < 12:
+                    if self.mode != "calib":
+                        self.request_mode("calib")
+                    self.calib_q[j] = float(np.clip(self.calib_q[j] + math.radians(ddeg), bo.LO[j], bo.HI[j]))
+            elif act == "cfg":
+                j = int(e.get("j", -1))
+                if 0 <= j < 12:
+                    if "id" in e:
+                        self.calib_cfg["id"][j] = int(np.clip(int(e["id"]), 0, 254))
+                    if "sign" in e:
+                        self.calib_cfg["sign"][j] = -1 if int(e["sign"]) < 0 else 1
+                    if "zero" in e:
+                        self.calib_cfg["zero"][j] = int(np.clip(int(e["zero"]), 500, 2500))
+                if "rangeDeg" in e:
+                    self.calib_cfg["rangeDeg"] = int(np.clip(int(e["rangeDeg"]), 90, 360))
+            elif act == "set_zero_here":
+                j = int(e.get("j", -1))
+                cpr = self._counts_per_rad()
+                js = range(12) if j < 0 else ([j] if 0 <= j < 12 else [])
+                for k in js:
+                    sgn = 1 if int(self.calib_cfg["sign"][k]) >= 0 else -1
+                    cur_cnt = int(round(int(self.calib_cfg["zero"][k]) + sgn * float(self.d.qpos[7 + k]) * cpr))
+                    self.calib_cfg["zero"][k] = int(np.clip(cur_cnt, 500, 2500))
+                    self.calib_q[k] = 0.0
+                self.note("Calib: đã ghi nhận góc hiện tại làm mốc 0" + (f" (khớp {j})" if j >= 0 else " (cả 12 khớp)"))
+            elif act == "save":
+                self._save_calib_cfg()
+                self.note(f"Đã lưu calib vào {os.path.basename(CALIB_FILE)}")
+            elif act == "reset_cfg":
+                self.calib_cfg = {"rangeDeg": 270, "id": list(range(1, 13)), "sign": [1] * 12, "zero": [1500] * 12}
+                self.note("Đã đặt lại bảng calib mặc định (tâm 1500)")
         elif op == "set":
             key, val = str(e.get("key")), e.get("value")
             if key not in self.k:
@@ -704,10 +929,10 @@ class Panel:
                 if not self.s4_on:
                     self.s4_on = True
                     self.s4.start(s.tgt, g)
-                if math.hypot(g[0], g[1]) < vmc_mod.EXIT_TILT:
+                if math.hypot(g[0], g[1]) < vmc_mod.STAND4_MAX_TILT:
                     if self.k["feel"]:
                         self.s4.feel(s.lag[0], d.qpos[7:19] + self.rng.uniform(-0.01, 0.01, 12) * nz, STEP)
-                    raw = self.s4.step(g, w, STEP)
+                    raw = self.s4.step(g, w, STEP, home=True)
                 else:
                     raw = s.tgt.copy()
             else:
@@ -737,6 +962,18 @@ class Panel:
                     self.mode = "quad"
                 elif after == "lie":
                     self.mode, self.lie_k, self.lie_dir = "lie", 0.0, 1
+        elif self.mode == "calib":
+            # Hold robot gently on an invisible test stand in MuJoCo so user can inspect any joint angle freely!
+            d.qpos[0:3] = [0.0, 0.0, 0.28]
+            d.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
+            d.qvel[0:6] = 0.0
+            raw = np.clip(self.calib_q, bo.LO, bo.HI)
+            tgt = np.clip(np.clip(raw, s.tgt - bo.VMAX * STEP, s.tgt + bo.VMAX * STEP), bo.LO, bo.HI)
+            self.servo_steps(tgt)
+            d.qpos[0:3] = [0.0, 0.0, 0.28]
+            d.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
+            d.qvel[0:6] = 0.0
+            mujoco.mj_forward(self.m, d)
         elif self.mode == "lie":
             self.lie_k = float(np.clip(self.lie_k + self.lie_dir * STEP / vmc_mod.LIE_T, 0.0, 1.0))
             raw = vmc_mod.lie_targets(self.lie_k)
@@ -764,23 +1001,32 @@ class Panel:
             ok = self._fw_ok(s.step(float(cmd[0]), float(cmd[2])))
             self._fall_logic(ok)
         elif self.mode == "sit":
+            m = self.mat()
+            th = math.atan2(m[6], m[8])
             if s.t_rate > 0:                # stop stepping first (already on the way up: turn round at once)
                 moving = abs(s.cmd[0]) > biped_ref.MOVE_VX or abs(s.cmd[2]) > biped_ref.MOVE_WZ
-                m = self.mat()
-                calm = (abs(math.atan2(m[6], m[8]) - biped_ref.ref_state(s.t)[1]) < biped_ref.SIT_CALM[0]
+                calm = (abs(th - biped_ref.ref_state(s.t)[1]) < biped_ref.SIT_CALM[0]
                         and abs(float(d.qvel[4])) < biped_ref.SIT_CALM[1])
                 self.sit_still = self.sit_still + STEP if calm and not moving else 0.0
                 self.sit_wait = 0.0 if moving else self.sit_wait + STEP
                 if self.sit_still >= biped_ref.SIT_SETTLE or self.sit_wait >= biped_ref.SIT_WAIT or s.t < biped_ref.T_UP:
-                    s.t, s.t_rate = min(s.t, biped_ref.T_UP), -1.0
-            if s.t_rate < 0 and s.t <= biped_ref.SIT_T and self.land_t is None:
+                    s.t = min(s.t, biped_ref.T_UP)
+                    s.t_rate = biped_ref.sit_rate(th, float(biped_ref.ref_state(s.t)[1]))
+            elif self.land_t is None:
+                # Pace downward table with actual body pitch so reference never runs ahead and tips the robot back
+                s.t_rate = biped_ref.sit_rate(th, float(biped_ref.ref_state(s.t)[1]))
+            if s.t_rate < 0 and (s.t <= biped_ref.SIT_T or th < 0.56) and self.land_t is None:
                 # front feet on or near the ground (asked to sit at the very start): straight to the 4-leg ramp
                 self.land_t = 0.0 if s.t > biped_ref.SIT_LAND_FROM else biped_ref.SIT_LAND_S
+                self.land_from = s.tgt.copy()
             if self.land_t is None:
-                self._fall_logic(self._fw_ok(s.step(0.0, 0.0)))
+                self._fall_logic(self._fw_ok(s.step(0.0, 0.0, allow_catch=False)))
             elif self.land_t < biped_ref.SIT_LAND_S - 1e-6 or self.fallen:
                 self.land_t += STEP
-                self.servo_steps(np.clip(np.clip(biped_ref.sit_land_pose(), s.tgt - bo.VMAX * STEP, s.tgt + bo.VMAX * STEP), bo.LO, bo.HI))
+                u_l = min(self.land_t / max(biped_ref.SIT_LAND_S, 1e-3), 1.0)
+                u_l = u_l * u_l * (3.0 - 2.0 * u_l)
+                raw_l = getattr(self, "land_from", s.tgt) + (biped_ref.sit_land_pose() - getattr(self, "land_from", s.tgt)) * u_l
+                self.servo_steps(np.clip(np.clip(raw_l, s.tgt - bo.VMAX * STEP, s.tgt + bo.VMAX * STEP), bo.LO, bo.HI))
                 self._fall_logic(self.mat()[8] > 0.5)
             else:
                 s.t_rate, self.land_t = 1.0, None
@@ -840,7 +1086,7 @@ class Panel:
         self.quad.reset()
         self.mode, self.after, self.fallen, self.fall_t = "quad", None, False, 0.0
         self.slider = np.zeros(3)
-        if self.prog == "demo":
+        if self.prog in ("demo", "strafe"):
             self.prog = "manual"
         self.rec_from, self.stable_t = self.t, 0.0
         self.catch_t = 0.0 if src == "2 chân" else None          # firmware onFall(): catch only after a 2-leg fall
@@ -865,6 +1111,8 @@ class Panel:
         s = self.sim
         if self.fallen:
             return "NGÃ"
+        if self.mode == "calib":
+            return "Calib Servo (kê robot trên giá ảo, tự do chỉnh từng khớp)"
         if self.mode == "stand4":
             return "Chuyển về tư thế 4 chân" if self.ramp_t < 1.0 else ("Đứng 4 chân" + (" (chờ đứng dậy)" if self.after == "biped" else ""))
         if self.mode == "lie":
@@ -877,8 +1125,17 @@ class Panel:
             if self.quad.vmc_on:
                 dz = self.quad.vmc_ctl.dz * 1000.0
                 return "Đứng 4 chân (VMC giữ thân phẳng, chân FL FR RL RR %+.0f %+.0f %+.0f %+.0f mm)" % tuple(dz)
-            lvl = f" (VMC giữ roll: trái/phải {1000 * self.quad.wl.D:+.0f}/{-1000 * self.quad.wl.D:+.0f} mm)" if self.quad.walk_level else ""
-            return ("Đi 4 chân" if np.abs(self.quad.cmd).max() > 0.02 else "Đứng 4 chân (policy)") + lvl
+            if self.quad.walk_level:
+                lvl = f" (VMC giữ roll: trái/phải {1000 * self.quad.wl.D:+.0f}/{-1000 * self.quad.wl.D:+.0f} mm)"
+            elif self.quad.trot_residual and self.k["vmc"]:
+                lvl = f" (VMC 2 trục: P {1000 * self.quad.wvmc.Dp:+.0f} / R {1000 * self.quad.wvmc.Dr:+.0f} mm)"
+            else:
+                lvl = ""
+            if abs(float(self.quad.cmd[1])) > 0.02 and abs(float(self.quad.cmd[0])) <= 0.02 and abs(float(self.quad.cmd[2])) <= 0.05:
+                act_txt = "Đi ngang sang trái" if self.quad.cmd[1] > 0 else "Đi ngang sang phải"
+            else:
+                act_txt = "Đi 4 chân" if np.abs(self.quad.cmd).max() > 0.02 else "Đứng 4 chân (policy)"
+            return act_txt + lvl
         if self.mode == "sit":
             return ("Ngồi xuống: duỗi chân trước đỡ" if self.land_t is not None else
                     "Ngồi xuống: dừng bước" if s.t_rate > 0 else f"Ngồi xuống: hạ người ({s.t:.1f} s)")
@@ -918,6 +1175,8 @@ class Panel:
             mv = bool(np.abs(self.quad.cmd).max() > 0.02 or self.quad.expert_on)
         elif self.mode == "sit":
             mv = True
+        elif self.mode == "calib":
+            mv = False
         elif self.mode == "lie":
             mv = 0.0 < self.lie_k < 1.0
         else:
@@ -961,11 +1220,16 @@ class Panel:
         body = {"pitch": pitch, "roll": roll, "yaw": yaw, "z": self.base_z(), "vfwd": float(v @ fwd), "vlat": float(v @ lat),
                 "wz": float(d.qvel[5])}
         cmd_eff = self.quad.cmd_eff.tolist() if self.mode == "quad" else [float(s.cmd[0]), 0.0, float(s.cmd[2])] if self.family() == "biped" else [0, 0, 0]
+        cpr = self._counts_per_rad()
+        calib_counts = [int(round(int(self.calib_cfg["zero"][i]) + (1 if int(self.calib_cfg["sign"][i]) >= 0 else -1) * float(q[i]) * cpr)) for i in range(12)]
         snap = {
             "t": round(self.t, 2), "mode": self.mode, "family": self.family(), "state": self.state_text(), "paused": self.paused,
             "prog": self.prog, "fallen": self.fallen, "cmd": self.cmd_now.tolist(), "cmd_eff": cmd_eff, "body": body,
             "contacts": contacts, "load": self.load.round(3).tolist(), "warp_mm": round(1000 * self.warp_now(), 1), "moving": moving, "limits": LIMITS[self.family()],
             "slider": self.slider.tolist(), "after": self.after, "progress": self.progress(),
+            "calib": {"cfg": self.calib_cfg, "q_deg": np.degrees(self.calib_q).round(2).tolist(), "counts": calib_counts,
+                      "lo_deg": np.degrees(bo.LO).round(1).tolist(), "hi_deg": np.degrees(bo.HI).round(1).tolist(),
+                      "mount90_deg": [round(math.degrees(v), 2) for v in CALIB_MOUNT_90]},
             "joints": {"tgt": np.degrees(tgt).round(2).tolist(), "q": np.degrees(q).round(2).tolist(),
                        "qd": np.degrees(d.qvel[6:18]).round(1).tolist(), "tau": tau.round(3).tolist(),
                        "tau_pk": self.pk_hold.round(3).tolist(), "jit": jit.round(3).tolist(), "tjit": tjit.round(3).tolist()},
@@ -1001,7 +1265,8 @@ class Panel:
         self.keys_mj.clear()
         if pid.value != os.getpid():
             return
-        for name, vk in (("left", 0x25), ("up", 0x26), ("right", 0x27), ("down", 0x28)):
+        for name, vk in (("left", 0x25), ("up", 0x26), ("right", 0x27), ("down", 0x28),
+                         ("s_left", 0x41), ("s_left", 0x51), ("s_right", 0x44), ("s_right", 0x45)):
             if u.GetAsyncKeyState(vk) & 0x8000:
                 self.keys_mj.add(name)
 

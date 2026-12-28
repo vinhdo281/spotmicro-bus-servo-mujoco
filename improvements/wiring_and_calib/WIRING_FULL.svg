@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="840" viewBox="0 0 1280 840" font-family="Segoe UI, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+  </defs>
+  <rect width="1280" height="840" fill="#0f172a"/>
+  <text x="640" y="34" text-anchor="middle" fill="#f8fafc" font-size="22" font-weight="700">SPOTMICRO — SƠ ĐỒ NỐI DÂY FULL (STM32H523 + ESP32 WI-FI + 12 BUS SERVO + MPU6500 + ST7789)</text>
+  <text x="640" y="56" text-anchor="middle" fill="#94a3b8" font-size="13">Logic toàn bộ bus điều khiển: 3.3 V | Nguồn servo: Pin LiPo 2S (7.4–8.4 V) cấp riêng | Nối chung 1 điểm GND (Star Ground)</text>
+
+  <!-- POWER BLOCK (TOP LEFT) -->
+  <rect x="30" y="80" width="290" height="175" rx="12" fill="#1e293b" stroke="#ef4444" stroke-width="2.5"/>
+  <text x="175" y="106" text-anchor="middle" fill="#fca5a5" font-size="15" font-weight="700">1. NGUỒN PIN LIPO 2S (7.4–8.4 V)</text>
+  <text x="48" y="130" fill="#e2e8f0" font-size="13">• LiPo 2S ≥ 25C (2200–5000 mAh)</text>
+  <text x="48" y="150" fill="#e2e8f0" font-size="13">• Công tắc tổng + Cầu chì 20 A</text>
+  <text x="48" y="170" fill="#e2e8f0" font-size="13">• Tụ lọc 2200 µF / 16 V trên rail servo</text>
+  <rect x="46" y="185" width="258" height="54" rx="8" fill="#0f172a" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="175" y="205" text-anchor="middle" fill="#fcd34d" font-size="13" font-weight="700">Mạch hạ áp BEC 5 V (≥ 3 A)</text>
+  <text x="175" y="226" text-anchor="middle" fill="#cbd5e1" font-size="12">7.4 V → 5.0 V (cấp STM32 5V &amp; ESP32 VIN)</text>
+
+  <!-- STM32H523 CENTER BLOCK -->
+  <rect x="440" y="110" width="380" height="540" rx="14" fill="#1e1b4b" stroke="#818cf8" stroke-width="3"/>
+  <text x="630" y="140" text-anchor="middle" fill="#e0e7ff" font-size="18" font-weight="700">WeAct STM32H523CET6</text>
+  <text x="630" y="160" text-anchor="middle" fill="#a5b4fc" font-size="12.5">Cortex-M33 240 MHz · PPO 50 Hz + VMC + IMU</text>
+
+  <!-- Left pins of STM32 -->
+  <g font-size="13" fill="#e2e8f0">
+    <text x="456" y="198" fill="#f87171" font-weight="700">5V (từ BEC 5V)</text>
+    <text x="456" y="222" fill="#94a3b8" font-weight="700">G (GND chung)</text>
+    <text x="456" y="274" fill="#38bdf8" font-weight="700">PA2 (USART2_TX)</text>
+    <text x="456" y="302" fill="#38bdf8" font-weight="700">PA3 (USART2_RX)</text>
+    <text x="456" y="376" fill="#4ade80" font-weight="700">3V3</text>
+    <text x="456" y="402" fill="#4ade80" font-weight="700">PB6 (I2C1_SCL)</text>
+    <text x="456" y="428" fill="#4ade80" font-weight="700">PB7 (I2C1_SDA)</text>
+    <text x="456" y="514" fill="#fb923c" font-weight="700">PB12 (BTN_STOP)</text>
+    <text x="456" y="542" fill="#fb923c">PA0 (KEY sẵn trên board)</text>
+    <text x="456" y="602" fill="#cbd5e1">SWDIO / SWCLK / 3V3 / G</text>
+    <text x="456" y="624" fill="#94a3b8" font-size="11.5">(ST-Link nạp &amp; debug · USB-C DFU)</text>
+  </g>
+
+  <!-- Right pins of STM32 -->
+  <g font-size="13" text-anchor="end" fill="#e2e8f0">
+    <text x="804" y="200" fill="#fbbf24" font-weight="700">PA9 (USART1_TX)</text>
+    <text x="804" y="228" fill="#fbbf24" font-weight="700">PA10 (USART1_RX)</text>
+    <text x="804" y="256" fill="#94a3b8" font-weight="700">G (GND)</text>
+    <text x="804" y="388" fill="#c084fc" font-weight="700">3V3 / G</text>
+    <text x="804" y="416" fill="#c084fc" font-weight="700">PA5 (SPI1_SCK)</text>
+    <text x="804" y="444" fill="#c084fc" font-weight="700">PA7 (SPI1_MOSI)</text>
+    <text x="804" y="472" fill="#c084fc" font-weight="700">PB15 (TFT_RST)</text>
+    <text x="804" y="500" fill="#c084fc" font-weight="700">PB14 (TFT_DC)</text>
+    <text x="804" y="528" fill="#c084fc" font-weight="700">PB13 (TFT_CS)</text>
+    <text x="804" y="556" fill="#c084fc" font-weight="700">PB10 (TFT_BL)</text>
+  </g>
+
+  <!-- ESP32 BLOCK (MID LEFT) -->
+  <rect x="30" y="275" width="290" height="145" rx="12" fill="#0f2942" stroke="#38bdf8" stroke-width="2.5"/>
+  <text x="175" y="300" text-anchor="middle" fill="#7dd3fc" font-size="15" font-weight="700">2. ESP32 Wi-Fi Bridge (DevKit)</text>
+  <text x="175" y="320" text-anchor="middle" fill="#bae6fd" font-size="12">AP: SpotMicro-Robot · Web: 192.168.4.1</text>
+  <g font-size="12.5" text-anchor="end" fill="#e2e8f0">
+    <text x="306" y="346" fill="#f87171">5V / VIN (từ BEC 5V)</text>
+    <text x="306" y="368" fill="#38bdf8" font-weight="700">GPIO16 (RX2) ← PA2</text>
+    <text x="306" y="390" fill="#38bdf8" font-weight="700">GPIO17 (TX2) → PA3</text>
+    <text x="306" y="410" fill="#94a3b8">GND (nối chung G)</text>
+  </g>
+
+  <!-- MPU6500 BLOCK (LOWER LEFT) -->
+  <rect x="30" y="440" width="290" height="130" rx="12" fill="#052e16" stroke="#4ade80" stroke-width="2.5"/>
+  <text x="175" y="465" text-anchor="middle" fill="#86efac" font-size="15" font-weight="700">3. IMU MPU6500 (I2C 0x68)</text>
+  <text x="175" y="484" text-anchor="middle" fill="#bbf7d0" font-size="12">Gắn phẳng ở tâm thân · +X hướng mũi</text>
+  <g font-size="12.5" text-anchor="end" fill="#e2e8f0">
+    <text x="306" y="508" fill="#4ade80">VCC → 3V3 · AD0 → GND</text>
+    <text x="306" y="530" fill="#4ade80" font-weight="700">SCL → PB6</text>
+    <text x="306" y="552" fill="#4ade80" font-weight="700">SDA → PB7</text>
+  </g>
+
+  <!-- ESTOP BLOCK (BOTTOM LEFT) -->
+  <rect x="30" y="590" width="290" height="82" rx="12" fill="#431407" stroke="#fb923c" stroke-width="2.5"/>
+  <text x="175" y="616" text-anchor="middle" fill="#fdba74" font-size="15" font-weight="700">4. Nút Dừng Khẩn Cấp (E-Stop)</text>
+  <text x="175" y="638" text-anchor="middle" fill="#fed7aa" font-size="12.5">Chân 1 → PB12 | Chân 2 → GND</text>
+  <text x="175" y="658" text-anchor="middle" fill="#fca5a5" font-size="11.5">Nhấn = ngắt lực cả 12 servo ngay lập tức!</text>
+
+  <!-- ZLINK + 12 SERVOS (TOP RIGHT) -->
+  <rect x="940" y="80" width="310" height="270" rx="12" fill="#272009" stroke="#fbbf24" stroke-width="2.5"/>
+  <text x="1095" y="106" text-anchor="middle" fill="#fde047" font-size="15" font-weight="700">5. Board ZLink + 12 Bus Servo ZL</text>
+  <text x="1095" y="126" text-anchor="middle" fill="#fef08a" font-size="12">UART Half-Duplex 115200 / 1 Mbps · 3 dây</text>
+  <g font-size="12.5" fill="#e2e8f0">
+    <text x="956" y="152" fill="#f87171" font-weight="700">V+ (7.4–8.4 V trực tiếp từ Pin 2S)</text>
+    <text x="956" y="174" fill="#94a3b8" font-weight="700">GND (chung mass Pin &amp; STM32)</text>
+    <text x="956" y="198" fill="#fbbf24" font-weight="700">RX ← PA9 (TX)  |  TX → PA10 (RX)</text>
+  </g>
+  <rect x="954" y="212" width="282" height="124" rx="8" fill="#0f172a" stroke="#ca8a04" stroke-width="1.5"/>
+  <text x="1095" y="232" text-anchor="middle" fill="#fde047" font-size="12.5" font-weight="700">Phân bố 12 ID Servo (chia 2 nhánh dây)</text>
+  <text x="966" y="254" fill="#cbd5e1" font-size="12">• Nhánh trái (6 con): FL (1,2,3) → RL (7,8,9)</text>
+  <text x="966" y="274" fill="#cbd5e1" font-size="12">• Nhánh phải (6 con): FR (4,5,6) → RR (10,11,12)</text>
+  <text x="966" y="296" fill="#94a3b8" font-size="11.5">Thứ tự mỗi chân: Vai → Hông → Gối</text>
+  <text x="966" y="316" fill="#86efac" font-size="11.5">Góc 0 tối ưu: xung 1500 (tâm 500..2500)</text>
+
+  <!-- TFT ST7789 BLOCK (BOTTOM RIGHT) -->
+  <rect x="940" y="375" width="310" height="230" rx="12" fill="#2e1065" stroke="#c084fc" stroke-width="2.5"/>
+  <text x="1095" y="401" text-anchor="middle" fill="#e9d5ff" font-size="15" font-weight="700">6. Màn hình TFT ST7789 240×240</text>
+  <text x="1095" y="420" text-anchor="middle" fill="#d8b4fe" font-size="12">SPI1 24 MHz · Chỉ cấp nguồn 3.3 V!</text>
+  <g font-size="12.5" fill="#e2e8f0">
+    <text x="958" y="446">VCC → 3V3  |  GND → G</text>
+    <text x="958" y="468" fill="#c084fc">SCL / SCK ← PA5</text>
+    <text x="958" y="490" fill="#c084fc">SDA / MOSI ← PA7</text>
+    <text x="958" y="512" fill="#c084fc">RES / RST ← PB15</text>
+    <text x="958" y="534" fill="#c084fc">DC ← PB14</text>
+    <text x="958" y="556" fill="#c084fc">CS ← PB13</text>
+    <text x="958" y="578" fill="#c084fc">BLK / BL ← PB10</text>
+  </g>
+
+  <!-- WIRING LINES -->
+  <!-- Power 5V BEC -> STM32 5V & ESP32 VIN -->
+  <path d="M 320 212 L 385 212 L 385 193 L 440 193" fill="none" stroke="#ef4444" stroke-width="3"/>
+  <path d="M 385 212 L 385 342 L 320 342" fill="none" stroke="#ef4444" stroke-width="2.5"/>
+  <!-- Power 7.4V Pin -> ZLink V+ (top bus) -->
+  <path d="M 320 120 L 360 120 L 360 70 L 900 70 L 900 148 L 940 148" fill="none" stroke="#dc2626" stroke-width="4"/>
+  <text x="630" y="65" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="700">Nguồn Pin 2S (7.4–8.4 V, dây lớn ≥ 16 AWG) đi thẳng tới 12 Servo</text>
+
+  <!-- ESP32 UART2 <-> STM32 PA2/PA3 -->
+  <path d="M 320 364 L 395 364 L 395 270 L 440 270" fill="none" stroke="#38bdf8" stroke-width="3"/>
+  <path d="M 320 386 L 410 386 L 410 298 L 440 298" fill="none" stroke="#0284c7" stroke-width="3"/>
+
+  <!-- MPU6500 I2C <-> STM32 PB6/PB7 -->
+  <path d="M 320 504 L 365 504 L 365 372 L 440 372" fill="none" stroke="#22c55e" stroke-width="2.5"/>
+  <path d="M 320 526 L 380 526 L 380 398 L 440 398" fill="none" stroke="#4ade80" stroke-width="3"/>
+  <path d="M 320 548 L 395 548 L 395 424 L 440 424" fill="none" stroke="#16a34a" stroke-width="3"/>
+
+  <!-- E-Stop -> PB12 -->
+  <path d="M 320 632 L 415 632 L 415 510 L 440 510" fill="none" stroke="#fb923c" stroke-width="3"/>
+
+  <!-- STM32 PA9/PA10 <-> ZLink -->
+  <path d="M 820 196 L 940 196" fill="none" stroke="#fbbf24" stroke-width="3"/>
+  <path d="M 820 224 L 890 224 L 890 202 L 940 202" fill="none" stroke="#f59e0b" stroke-width="2.5"/>
+  <path d="M 820 252 L 905 252 L 905 170 L 940 170" fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-dasharray="6 4"/>
+
+  <!-- STM32 SPI1 -> ST7789 -->
+  <path d="M 820 412 L 940 464" fill="none" stroke="#c084fc" stroke-width="2.2"/>
+  <path d="M 820 440 L 940 486" fill="none" stroke="#a855f7" stroke-width="2.2"/>
+  <path d="M 820 468 L 940 508" fill="none" stroke="#9333ea" stroke-width="2.2"/>
+  <path d="M 820 496 L 940 530" fill="none" stroke="#c084fc" stroke-width="2.2"/>
+  <path d="M 820 524 L 940 552" fill="none" stroke="#a855f7" stroke-width="2.2"/>
+  <path d="M 820 552 L 940 574" fill="none" stroke="#9333ea" stroke-width="2.2"/>
+
+  <!-- SAFETY FOOTER -->
+  <rect x="30" y="695" width="1220" height="120" rx="12" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+  <text x="50" y="722" fill="#fde047" font-size="14" font-weight="700">LƯU Ý AN TOÀN BẮT BUỘC TRƯỚC KHI CẤP ĐIỆN:</text>
+  <text x="50" y="746" fill="#e2e8f0" font-size="13">1. KHÔNG cấp 7.4 V vào STM32 / ESP32 / MPU6500 / ST7789 — chỉ cấp 7.4 V vào mạch nguồn 12 servo và ngõ IN của BEC 5 V.</text>
+  <text x="50" y="768" fill="#e2e8f0" font-size="13">2. KHÔNG lấy nguồn cho ESP32 từ chân 3V3 của STM32 (ESP32 phát Wi-Fi ăn đỉnh 400 mA sẽ làm sụt áp reset STM32).</text>
+  <text x="50" y="790" fill="#e2e8f0" font-size="13">3. Khi nạp code USB-C cho STM32 hoặc ESP32 trong lúc đang gắn pin, nên tắt công tắc nguồn tổng hoặc gắn diode chống ngược trên đường 5 V BEC.</text>
+</svg>

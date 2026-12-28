@@ -152,6 +152,7 @@ class Sim:
         self.gait = 0.0
         self.hold = biped_ref.HeadingHold()
         self.slope_est = biped_ref.SlopeEstimator()
+        self.stab = biped_ref.BipedStabilizer()
         self.last = np.zeros(12, np.float32)
         self.act_f = np.zeros(12, np.float32)
         self.mat = np.zeros(9)
@@ -163,21 +164,35 @@ class Sim:
             return 0.0
         return self.slope_est.pitch(self.t) if self.slope_set is None else self.slope_set
 
-    def step(self, vx: float, wz: float) -> bool:
+    def roll_slope(self) -> float:
+        """Ground roll along the heading that the reference is corrected for [rad]."""
+        if not self.slope_ff or self.slope_set is not None:
+            return 0.0
+        return self.slope_est.roll(self.t)
+
+    def step(self, vx: float, wz: float, allow_catch: bool = True) -> bool:
         m, d, rng, level = self.m, self.d, self.rng, self.level
         self.mujoco.mju_quat2Mat(self.mat, d.qpos[3:7])
-        if self.use_hold and self.t > biped_ref.T_UP + 0.3:
-            rate = float(self.mat[6:9] @ d.qvel[3:6]) + rng.normal(0, 0.02) * self.noise_scale      # what the gyro gives
-            wz = self.hold(vx, wz, rate, bo.STEP)
-        goal = np.array([vx, 0.0, wz], np.float32) if self.t > biped_ref.T_UP + 0.3 else np.zeros(3, np.float32)
-        self.cmd += biped_ref.CMD_ALPHA * (goal - self.cmd)
-        moving = abs(self.cmd[0]) > biped_ref.MOVE_VX or abs(self.cmd[2]) > biped_ref.MOVE_WZ
-        self.gait = (self.gait + 2 * math.pi * biped_ref.GAIT_HZ * bo.STEP) % (2 * math.pi) if moving and self.t > 0 else 0.0
         noise = lambda a, n: rng.uniform(-a, a, n) * self.noise_scale
-        self.mujoco.mju_quat2Mat(self.mat, d.qpos[3:7])
+        g_obs = -self.mat[6:9] + noise(0.02, 3)
+        w_obs = d.qvel[3:6] + noise(0.03, 3) / 0.25
+        mat_s = np.array([0, 0, 0, 0, 0, 0, -g_obs[0], -g_obs[1], -g_obs[2]], dtype=np.float64)
+        catch_vx = 0.0
+        if self.use_hold and self.t > biped_ref.T_UP + 0.3 and self.t_rate > 0:
+            catch_vx = self.stab.catch_step_vx(self.t, mat_s, w_obs, vx, wz, bo.STEP, allow=allow_catch)
+            rate = float(self.mat[6:9] @ d.qvel[3:6]) + rng.normal(0, 0.02) * self.noise_scale      # what the gyro gives
+            vx_eff = catch_vx if abs(catch_vx) > biped_ref.MOVE_VX else biped_ref.scale_vx(vx)
+            wz = self.hold(vx_eff, wz, rate, bo.STEP)
+            vx = vx_eff
+        goal = np.array([vx, 0.0, wz], np.float32) if self.t > biped_ref.T_UP + 0.3 and self.t_rate > 0 else np.zeros(3, np.float32)
+        # Fast-path command response during Capture-Point reflex step (0.55 vs 0.10) so recovery step launches immediately!
+        cmd_a = 0.55 if abs(catch_vx) > biped_ref.MOVE_VX else biped_ref.CMD_ALPHA
+        self.cmd += cmd_a * (goal - self.cmd)
+        moving = (abs(self.cmd[0]) > biped_ref.MOVE_VX or abs(self.cmd[2]) > biped_ref.MOVE_WZ) and self.t_rate > 0
+        self.gait = (self.gait + 2 * math.pi * biped_ref.GAIT_HZ * bo.STEP) % (2 * math.pi) if moving and self.t > 0 else 0.0
         clock = [math.sin(self.gait), math.cos(self.gait)] if moving else [0.0, 0.0]
         obs = np.concatenate([
-            -self.mat[6:9] + noise(0.02, 3), d.qvel[3:6] * 0.25 + noise(0.03, 3), self.cmd * np.array([2.0, 2.0, 0.25]),
+            g_obs, w_obs * 0.25, self.cmd * np.array([2.0, 2.0, 0.25]),
             d.qpos[7:19] + self.q_bias + noise(0.01, 12), d.qvel[6:18] * 0.05 + noise(0.02, 12), self.last,
             [biped_ref.phase(self.t)], clock if self.clock else []]).astype(np.float32)
         if self.slope_ff:
@@ -188,8 +203,12 @@ class Sim:
         self.act = act
         self.act_f = (self.act_f + self.act_filter * (act - self.act_f)).astype(np.float32) if self.act_filter < 1.0 else act
         self.last = self.act_f
-        raw = (biped_ref.ref_state(self.t)[0] + biped_ref.slope_offset(self.t, self.slope()) + biped_ref.swing_offset(self.gait, moving, float(self.cmd[2]))
-               + self.blend * self.act_f * self.res_scale(self.t))
+        stab_off = self.stab.step(self.t, mat_s, w_obs, moving, self.t_rate < 0, bo.STEP)
+        raw = (biped_ref.ref_state(self.t)[0] + biped_ref.slope_offset(self.t, self.slope())
+               + biped_ref.roll_slope_offset(self.t, self.roll_slope())
+               + biped_ref.swing_offset(self.gait, moving, float(self.cmd[2]))
+               + self.blend * self.act_f * self.res_scale(self.t)
+               + stab_off)
         self.tgt = np.clip(np.clip(raw, self.tgt - bo.VMAX * bo.STEP, self.tgt + bo.VMAX * bo.STEP), bo.LO, bo.HI)
         if self.push_scale > 0 and self.t >= self.next_push:
             d.qvel[0:2] += rng.uniform(-0.06, 0.06, 2) * self.push_scale

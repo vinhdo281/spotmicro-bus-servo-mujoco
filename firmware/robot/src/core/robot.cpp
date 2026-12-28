@@ -97,8 +97,8 @@ static float calAxis(const CmdCal &c, float u) {
 }
 
 void Robot::policyCmd(const float user[3], float out[3]) const {
-  if (policy && policy->task == TASK_BIPED) {          // bang chi do cho mang walk
-    for (int i = 0; i < 3; i++) out[i] = user[i];
+  if (policy && (policy->task == TASK_BIPED || policy->trotResidual)) {
+    for (int i = 0; i < 3; i++) out[i] = clampf(user[i], LOCO_LO[i], LOCO_HI[i]);
     return;
   }
   const CmdCal *pos[3] = {&CAL_VX_POS, &CAL_VY_POS, &CAL_WZ_POS};
@@ -128,6 +128,8 @@ void Robot::stop() {
   vmcOn = false;
   vmcStill = 0;
   walkLvl.reset();
+  walkVmc.reset();
+  trotPhase = trotAmp = 0;
   resetAssist();
   for (int i = 0; i < 3; i++) cmd[i] = 0;
 }
@@ -194,12 +196,14 @@ const char *Robot::run(uint32_t ms) {
   for (int i = 0; i < 3; i++) cmd[i] = 0;
   jumpMs = 0;
   runStartMs = ms ? ms : 1;
-  yaw = yawRef = 0;
+  yaw = yawRef = yawInt = hhDiffWz = 0;
   holding = false;
   catchT = -1;
   vmcOn = false;
   vmcStill = 0;
   walkLvl.reset();
+  walkVmc.reset();
+  trotPhase = trotAmp = 0;
   resetAssist();
   state = ST_RUN;
   return nullptr;
@@ -224,7 +228,8 @@ const char *Robot::standHind(uint32_t ms) {
   sitAsked = sitDown = false;
   sitStill = sitWait = 0;
   landT = -1;
-  hindUp = gait = hindYaw = hindYawRef = 0;
+  hindUp = gait = hindYaw = hindYawRef = hindWf = hindWi = 0;
+  hindEpf = hindWpf = hindWrf = hindIr = 0;
   slopeEst.seal();                          // do doc do trong luc dung yen o ST_HOLD
   memset(action, 0, sizeof(action));
   for (int i = 0; i < 3; i++) cmd[i] = hindCmd[i] = 0;
@@ -257,12 +262,17 @@ void Robot::landTick(uint32_t ms) {
     for (int j = 0; j < 12; j++) want[j] = rampFrom[j] + (q0(j) - rampFrom[j]) * k;
   } else {
     landT += DT;
-    for (int j = 0; j < 12; j++) want[j] = j % 3 == 0 ? 0.0f : SIT_LAND[(j < 6 ? 0 : 2) + j % 3 - 1];
+    float u = clampf(landT / SIT_LAND_S, 0.0f, 1.0f);
+    u = u * u * (3.0f - 2.0f * u);
+    for (int j = 0; j < 12; j++) {
+      float goal = j % 3 == 0 ? 0.0f : SIT_LAND[(j < 6 ? 0 : 2) + j % 3 - 1];
+      want[j] = rampFrom[j] + (goal - rampFrom[j]) * u;
+    }
   }
   for (int j = 0; j < 12; j++) {
     float t = clampf(want[j], target[j] - SERVO_VMAX * DT, target[j] + SERVO_VMAX * DT);
     target[j] = clampf(t, JOINT_LO[j % 3], JOINT_HI[j % 3]);
-    if (!ramp) rampFrom[j] = target[j];
+    if (!ramp && landT >= SIT_LAND_S - 0.5f * DT) rampFrom[j] = target[j];
   }
   if (!ramp || rampT < SIT_RAMP_S + SIT_CHECK) return;
   landT = -1;
@@ -288,7 +298,8 @@ void Robot::hindTick(uint32_t ms) {
       sitWait = step ? 0.0f : sitWait + DT;
       sitDown = sitStill >= SIT_SETTLE || sitWait >= SIT_WAIT || hindT < T_UP;
     }
-    if (sitDown && hindT <= SIT_T) {        // chan truoc con sat dat (moi bat dau dung day) thi ve 4 chan luon
+    float thNow = atan2f(-grav[0], -grav[2]);
+    if (sitDown && (hindT <= SIT_T || thNow < 0.56f)) {        // chan truoc con sat dat thi ve 4 chan luon
       landT = hindT > SIT_LAND_FROM ? 0.0f : SIT_LAND_S;
       rampT = 0;
       for (int j = 0; j < 12; j++) rampFrom[j] = target[j];
@@ -305,22 +316,31 @@ void Robot::hindTick(uint32_t ms) {
   // di duoc khi da dung thang 0.3 s; muon ngoi thi dung buoc truoc
   float goal[3] = {0, 0, 0};
   if (hindUp > 0.3f && !sitting) {
-    for (int i = 0; i < 3; i++) goal[i] = cmd[i];
-    // giu huong: mang khong biet goc xoay. Tich phan van toc quay quanh phuong trong luc; dang di ma khong co lenh
-    // xoay thi bu ve goc cu.
+    goal[0] = fabsf(cmd[0]) > MOVE_VX ? clampf(cmd[0] * VX_GAIN, -0.09f, 0.18f) : cmd[0];
+    goal[1] = 0.0f;
     hindYaw += yawRate * DT;
-    if (fabsf(cmd[2]) > MOVE_WZ || fabsf(cmd[0]) <= MOVE_VX) hindYawRef = hindYaw;
-    else goal[2] = clampf(HOLD_KP * (hindYawRef - hindYaw), -HOLD_MAX, HOLD_MAX);
+    hindWf += DT / (YAW_TAU + DT) * (yawRate - hindWf);
+    if (fabsf(cmd[2]) > MOVE_WZ) {
+      hindYawRef = hindYaw;
+      float err = cmd[2] - hindWf;
+      hindWi = clampf(hindWi + YAW_KI * err * DT, -0.25f, 0.25f);
+      goal[2] = clampf(YAW_FF * cmd[2] + YAW_KP * err + hindWi, -0.55f, 0.55f);
+    } else {
+      hindWi *= clampf(1.0f - DT / 0.25f, 0.0f, 1.0f);
+      if (fabsf(cmd[0]) <= MOVE_VX) { hindYawRef = hindYaw; goal[2] = cmd[2]; }
+      else goal[2] = clampf(HOLD_KP * (hindYawRef - hindYaw), -HOLD_MAX, HOLD_MAX);
+    }
   }
   for (int i = 0; i < 3; i++) hindCmd[i] += CMD_ALPHA * (goal[i] - hindCmd[i]);
-  bool moving = p && (fabsf(hindCmd[0]) > MOVE_VX || fabsf(hindCmd[2]) > MOVE_WZ);
+  bool moving = p && !sitDown && (fabsf(hindCmd[0]) > MOVE_VX || fabsf(hindCmd[2]) > MOVE_WZ);
   gait = moving ? fmodf(gait + 6.2831853f * GAIT_HZ * DT, 6.2831853f) : 0.0f;
 
-  float ref[5], so[4];
+  float ref[5], so[4], rso[4] = {0, 0, 0, 0};
   hindRef(hindT, ref);
   slope::offset(hindT, slopeUsed(), so);
   for (int k = 0; k < 4; k++) ref[k] += so[k];
-  float q[12] = {0, ref[0], ref[1], 0, ref[0], ref[1], 0, ref[2], ref[3], 0, ref[2], ref[3]};
+  if (slopeEnable) slope::rollOffset(hindT, slopeEst.roll(hindT), rso);
+  float q[12] = {0, ref[0], ref[1], 0, ref[0], ref[1], 0, ref[2] + rso[0], ref[3] + rso[1], 0, ref[2] + rso[2], ref[3] + rso[3]};
   if (moving) {
     float s = sinf(gait);
     float l = s > 0 ? s : 0, r = s < 0 ? -s : 0;
@@ -347,19 +367,45 @@ void Robot::hindTick(uint32_t ms) {
     policyRun(*p, obsHind, raw);
     for (int j = 0; j < 12; j += 3) raw[j] = 0;         // vai khoa (truoc bo loc, nhu luc train)
     filterInto(*p, raw, action);
-    // chan truoc: bien do bu RES_SCALE_FRONT -> RES_FRONT_UP trong 0.5 s sau T_LIFT (env _res_scale_t)
     float wf = clampf((hindT - T_LIFT) / 0.5f, 0.0f, 1.0f);
     for (int j = 0; j < 12; j++) {
       float sc = j < 6 ? RES_SCALE_FRONT[j % 3] + wf * (RES_FRONT_UP[j % 3] - RES_SCALE_FRONT[j % 3]) : RES_SCALE_REAR[j % 3];
       q[j] += action[j] * sc;
     }
   }
+  // Bo ho tro ngoi xuong & on dinh 2 chan (dong bo voi isaac_rl/biped_ref.py)
+  float theta = atan2f(-grav[0], -grav[2]);
+  if (sitDown) {
+    float u = clampf((6.70f - hindT) / (6.70f - SIT_T), 0.0f, 1.0f);
+    float e = theta > ref[4] ? (theta - ref[4]) : 0.0f;
+    q[1] -= 0.25f * u; q[4] -= 0.25f * u;
+    q[2] += 0.30f * u; q[5] += 0.30f * u;
+    float dRh = clampf(-0.40f * e - 0.08f * u, -0.30f, 0.0f);
+    float dRk = clampf(-0.22f * e, -0.22f, 0.0f);
+    q[7] += dRh; q[10] += dRh;
+    q[8] += dRk; q[11] += dRk;
+  } else if (hindT >= T_UP) {
+    float ep = theta - ref[4], wp = -gyro[1];
+    float roll = asinf(clampf(-grav[1], -1.0f, 1.0f));
+    float wr = -grav[2] * gyro[0] + grav[0] * gyro[2];
+    float aw = DT / (0.020f + DT);
+    hindWpf += aw * (wp - hindWpf);
+    hindWrf += aw * (wr - hindWrf);
+    auto dead = [](float v, float d) { return fabsf(v) <= d ? 0.0f : v - (v > 0 ? d : -d); };
+    float wk = moving ? 0.30f : 1.0f;
+    float urk = clampf(wk * (0.32f * dead(ep, 0.032f) + 0.075f * dead(hindWpf, 0.22f)), -0.24f, 0.24f);
+    q[8] += urk; q[11] += urk;
+    float erd = dead(roll, 0.028f);
+    if (!moving) hindIr = clampf(hindIr + 0.32f * erd * DT, -0.14f, 0.14f);
+    else hindIr *= clampf(1.0f - DT / 4.0f, 0.0f, 1.0f);
+    float ur = clampf(hindIr + wk * (0.40f * erd + 0.08f * dead(hindWrf, 0.22f)), -0.20f, 0.20f);
+    q[7] += 0.30f * ur; q[8] -= ur; q[10] -= 0.30f * ur; q[11] += ur;
+  }
   for (int j = 0; j < 12; j++) {
     float t = clampf(q[j], target[j] - SERVO_VMAX * DT, target[j] + SERVO_VMAX * DT);
     target[j] = clampf(t, JOINT_LO[j % 3], JOINT_HI[j % 3]);
   }
-  // tien tren bang; khi ngoi chi chay nguoc (mang van giu thang bang) sau khi da het buoc va dung em
-  hindT = clampf(sitDown ? hindT - DT : hindT + DT, 0.0f, T_UP);
+  hindT = clampf(sitDown ? hindT - 0.95f * DT : hindT + DT, 0.0f, T_UP);
   if (!sitting && hindT >= T_UP) hindUp += DT;
 }
 
@@ -422,22 +468,25 @@ bool Robot::vmcTick(uint32_t ms) {
     vmcStill = 0;
     float base[12];
     memcpy(base, tgtBase, sizeof(base));
-    if (walkLevelOn()) {        // do lech trai / phai VMC dang giu chuyen sang lop khi di, mang tiep tuc phan con lai
+    if (walkLevelOn()) {
       walkLvl.reset(vmc::walkLevelOf(tgtBase), grav[1]);
       vmc::walkLevelApply(base, -walkLvl.D);
+    } else if (policy && policy->trotResidual) {
+      walkVmc.reset(0.0f, vmc::walkLevelOf(tgtBase), grav[0], grav[1]);
     }
     for (int j = 0; j < 12; j++)
-      obsNow[33 + j] = action[j] = clampf((base[j] - q0(j)) / ACT_SCALE_3[j % 3], -1.0f, 1.0f);
+      obsNow[33 + j] = action[j] = (policy && policy->trotResidual) ? 0.0f : clampf((base[j] - q0(j)) / ACT_SCALE_3[j % 3], -1.0f, 1.0f);
   }
   if (!vmcOn && vmcStill >= vmc::ENTER_STILL_S &&
-      vmc::vmcMayStart(tgtBase, walkLevelOn() ? walkLvl.D : 0.0f, feetWatch, vmcStill - vmc::ENTER_STILL_S)) {
+      vmc::vmcMayStart(tgtBase, walkLevelOn() ? walkLvl.D : (policy && policy->trotResidual ? walkVmc.Dr : 0.0f), feetWatch, vmcStill - vmc::ENTER_STILL_S)) {
     vmcOn = true;
     vmcCtl.start(tgtBase, grav);
   }
   if (!vmcOn) return false;
   expertOn = false;
+  trotAmp = 0.0f;
   float q[12];
-  vmcCtl.step(grav, gyro, DT, q);
+  vmcCtl.step(grav, gyro, DT, q, true);
   for (int j = 0; j < 12; j++) {
     float t = clampf(q[j] + wideOf(j), target[j] - SERVO_VMAX * DT, target[j] + SERVO_VMAX * DT);
     target[j] = clampf(t, JOINT_LO[j % 3], JOINT_HI[j % 3]);
@@ -453,12 +502,30 @@ void Robot::buildObs(uint32_t ms) {
   bool jumpNow = jumping(ms);
   policyCmd(cmdGo, cmdPol);
   if (jumpNow) for (int i = 0; i < 3; i++) cmdPol[i] = 0.0f;                  // khong di khi dang nhay
-  // giu huong: tich phan van toc quay quanh phuong trong luc; dung thang va khong co lenh xoay thi bu ve goc cu
-  yaw -= (gyro[0] * grav[0] + gyro[1] * grav[1] + gyro[2] * grav[2]) * DT;
+  // giu huong PID chong tran tich phan + giam chan gyro_z + lai vi sai khoa vai 90 do khi di thang
+  float wzWorld = -(gyro[0] * grav[0] + gyro[1] * grav[1] + gyro[2] * grav[2]);
+  yaw += wzWorld * DT;
   bool hold = !jumpNow && policy->task != TASK_BIPED && fabsf(cmd[2]) <= 0.05f && grav[2] < -0.85f;
+  hhDiffWz = 0.0f;
   if (hold) {
-    if (!holding) yawRef = yaw;
-    cmdPol[2] = cmd[2] + clampf(HEADING_KP * (yawRef - yaw), -HEADING_MAX, HEADING_MAX);
+    if (!holding) { yawRef = yaw; yawInt = 0.0f; }
+    float err = yawRef - yaw;
+    bool strafingHh = fabsf(cmdGo[1]) >= 0.015f;
+    bool movingHh = fabsf(cmdGo[0]) >= 0.015f || strafingHh;
+    if (movingHh) {
+      float kp = strafingHh ? 3.4f : 2.6f;
+      float ki = strafingHh ? 1.6f : 1.8f;
+      float mx = strafingHh ? 0.60f : 0.55f;
+      yawInt = clampf(yawInt + ki * err * DT, -0.32f, 0.32f);
+      float u = clampf(kp * err + yawInt - 0.14f * wzWorld, -mx, mx);
+      cmdPol[2] = cmd[2] + u;
+      hhDiffWz = u;
+    } else {
+      yawInt *= 0.90f;
+      cmdPol[2] = cmd[2] + clampf(HEADING_KP * err, -HEADING_MAX, HEADING_MAX);
+    }
+  } else {
+    yawInt = 0.0f;
   }
   holding = hold;
   for (int i = 0; i < 3; i++) *o++ = cmdPol[i] * CMD_OBS[i];
@@ -468,7 +535,19 @@ void Robot::buildObs(uint32_t ms) {
     *o++ = (s.measMs && ms - s.measMs <= 30 ? s.measRate : s.rate) * QD_OBS;
   }
   for (int j = 0; j < 12; j++) *o++ = action[j];
-  *o++ = jumpNow ? 1.0f : 0.0f;            // chi dung khi mang co 46 ngo vao
+  *o++ = jumpNow ? 1.0f : 0.0f;            // chi dung khi mang co 46/48 ngo vao
+  if (policy && policy->trotResidual) {
+    bool mv = fabsf(cmdGo[0]) >= 0.015f || fabsf(cmdGo[1]) >= 0.015f || fabsf(cmdGo[2]) >= vmc::TURN_WZ;
+    float stepAmp = DT / 0.35f;
+    trotAmp = mv ? clampf(trotAmp + stepAmp, 0.0f, 1.0f) : clampf(trotAmp - stepAmp, 0.0f, 1.0f);
+    if (trotAmp > 0.01f) trotPhase = fmodf(trotPhase + DT / vmc::TROT_T, 1.0f);
+    float ph2 = 6.2831853f * trotPhase;
+    *o++ = sinf(ph2) * trotAmp;
+    *o++ = cosf(ph2) * trotAmp;
+  } else {
+    *o++ = 0.0f;
+    *o++ = 0.0f;
+  }
 }
 
 void Robot::checkSafety(uint32_t ms) {
@@ -523,11 +602,13 @@ void Robot::onFall(uint32_t ms, const char *why) {
   cmdLatch = true;
   jumpMs = 0;
   runStartMs = ms ? ms : 1;
-  yaw = yawRef = 0;
+  yaw = yawRef = yawInt = hhDiffWz = 0;
   holding = false;
   vmcOn = false;
   vmcStill = 0;
   walkLvl.reset();
+  walkVmc.reset();
+  trotPhase = trotAmp = 0;
   resetAssist();
   strncpy(fallWhy, why, sizeof(fallWhy) - 1);
   falls++;
@@ -558,19 +639,33 @@ void Robot::policyTick(uint32_t ms) {
                       (fabsf(cmdGo[1]) < 0.02f) && (fabsf(cmdGo[2]) < 0.02f);
   float recBlend = (policy->task == TASK_BIPED) ? 0.0f : clampf((0.80f + grav[2]) / 0.35f, 0.0f, 1.0f);
   float want[12];
-  for (int j = 0; j < 12; j++) {
-    float sc = ACT_SCALE_3[j % 3] + recBlend * (RECOVER_SCALE_3[j % 3] - ACT_SCALE_3[j % 3]);
-    if (catching) {
-      want[j] = j < 6 ? q0(j) : target[j];                      // chan truoc ve tu the dung de do, chan sau giu
-      action[j] = clampf((want[j] - q0(j)) / sc, -1.0f, 1.0f);  // 'action truoc' trong quan sat khop voi lenh da gui
-    } else {
-      want[j] = (lockShoulder && (j % 3 == 0)) ? 0.0f : (q0(j) + sc * action[j]);
+  if (policy->trotResidual && !expert && !catching) {
+    float qRef[12];
+    bool yawing = fabsf(cmdGo[2]) >= vmc::TURN_WZ;
+    bool strafing = fabsf(cmdGo[1]) >= 0.015f;
+    float wzRef = yawing ? cmdGo[2] : (strafing ? cmdPol[2] : 0.0f);
+    vmc::trotRef(trotPhase, cmdGo[0], cmdGo[1], wzRef, trotAmp, qRef, (!yawing && !strafing) ? hhDiffWz : 0.0f);
+    for (int j = 0; j < 12; j++) want[j] = qRef[j] + vmc::TROT_RES_SCALE[j % 3] * action[j];
+    if (lockShoulder) for (int j = 0; j < 12; j += 3) want[j] = 0.0f;
+    if (vmcEnable) {
+      walkVmc.step(grav, gyro, grav[2] < -0.82f && !expert && !catching, DT);
+      vmc::walkVmcApply(want, walkVmc.Dp, walkVmc.Dr, walkVmc.Dx);
     }
-  }
-  if (walkLevelOn()) {          // giu than phang theo roll khi di, cung luat voi luc train; 1.2 s sau nhay moi tinh lai
-    bool act = grav[2] < -0.85f && !expert && !catching && (!jumpMs || ms - jumpMs >= 1200);
-    float D = walkLvl.step(grav[1], act, DT);
-    if (!catching) vmc::walkLevelApply(want, D);
+  } else {
+    for (int j = 0; j < 12; j++) {
+      float sc = ACT_SCALE_3[j % 3] + recBlend * (RECOVER_SCALE_3[j % 3] - ACT_SCALE_3[j % 3]);
+      if (catching) {
+        want[j] = j < 6 ? q0(j) : target[j];
+        action[j] = clampf((want[j] - q0(j)) / sc, -1.0f, 1.0f);
+      } else {
+        want[j] = (lockShoulder && (j % 3 == 0)) ? 0.0f : (q0(j) + sc * action[j]);
+      }
+    }
+    if (walkLevelOn()) {
+      bool act = grav[2] < -0.85f && !expert && !catching && (!jumpMs || ms - jumpMs >= 1200);
+      float D = walkLvl.step(grav[1], act, DT);
+      if (!catching) vmc::walkLevelApply(want, D);
+    }
   }
   if (!catching)
     for (int j = 0; j < 12; j++) want[j] += wideOf(j);

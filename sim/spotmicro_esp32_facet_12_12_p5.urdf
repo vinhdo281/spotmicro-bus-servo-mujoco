@@ -243,7 +243,7 @@
     </visual>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
-      <geometry><mesh filename="meshes/rl_lower_leg_dark.stl"/></geometry>
+      <geometry><mesh filename="meshes/rl_lower_leg_knee_dark.stl"/></geometry>
       <material name="matte_dark"/>
     </visual>
     <collision>
@@ -252,7 +252,7 @@
     </collision>
     <collision>
       <origin xyz="0.08351 0.02495 -0.08900" rpy="0 0 0"/>
-      <geometry><mesh filename="meshes/facet_12_12_p5.stl"/></geometry>
+      <geometry><mesh filename="meshes/rear_foot_deploy_12_12_p5.stl"/></geometry>
     </collision>
   </link>
 
@@ -313,7 +313,7 @@
     </visual>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
-      <geometry><mesh filename="meshes/rr_lower_leg_dark.stl"/></geometry>
+      <geometry><mesh filename="meshes/rr_lower_leg_knee_dark.stl"/></geometry>
       <material name="matte_dark"/>
     </visual>
     <collision>
@@ -322,7 +322,7 @@
     </collision>
     <collision>
       <origin xyz="0.08351 -0.02485 -0.08900" rpy="0 0 0"/>
-      <geometry><mesh filename="meshes/facet_12_12_p5.stl"/></geometry>
+      <geometry><mesh filename="meshes/rear_foot_deploy_12_12_p5.stl"/></geometry>
     </collision>
   </link>
 

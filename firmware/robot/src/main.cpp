@@ -28,6 +28,9 @@ static Calib cal;
 static Telemetry tel;
 static UiState ui;
 static Style style = STYLE_CARDS;
+// UART2 (PA2 TX / PA3 RX) ket noi khong day qua ESP32 Wi-Fi Bridge (muc 3.3 V)
+static Uart wifiBus(WIFI_RX, WIFI_TX);
+static bool replyToWifi = false;
 
 static const uint32_t TICK_US = 20000;
 static uint32_t nextTickUs = 0, inferUs = 0, noteUntil = 0;
@@ -45,12 +48,42 @@ void cacheOn();   // clock.cpp
 
 // ---------- thong bao ----------
 static void say(const char *fmt, ...) {
-  char b[160];
+  char b[192];
   va_list ap;
   va_start(ap, fmt);
   vsnprintf(b, sizeof(b), fmt, ap);
   va_end(ap);
   Serial.println(b);
+  if (replyToWifi) {
+    wifiBus.print("@R ");
+    wifiBus.println(b);
+  }
+}
+
+static void sendTelemetryJson(Stream &out, const char *prefix) {
+  static const char *const ST_STR[] = {"IDLE", "RAMP", "HOLD", "RUN", "FAULT", "HIND"};
+  const float *g = robot.grav;
+  float roll = atan2f(-g[1], -g[2]) * 57.2958f;
+  float pitch = atan2f(-g[0], sqrtf(g[1] * g[1] + g[2] * g[2])) * 57.2958f;
+  int seen = 0;
+  for (int j = 0; j < 12; j++) seen += (robot.joint[j].seen && !robot.joint[j].lost) ? 1 : 0;
+  char buf[512];
+  int n = snprintf(buf, sizeof(buf),
+      "%s{\"st\":\"%s\",\"v\":%.2f,\"p\":%.1f,\"r\":%.1f,\"hz\":%d,\"sv\":%d,\"imu\":%d,\"vmc\":%d,\"slp\":%d,\"rec\":%d,\"rg\":%u,\"z0\":%d,\"c\":[",
+      prefix, robot.state < 6 ? ST_STR[robot.state] : "?", robot.volt, pitch, roll, hz, seen,
+      imuOk ? 1 : 0, robot.vmcEnable ? 1 : 0, robot.slopeEnable ? 1 : 0, robot.autoRecover ? 1 : 0,
+      cal.rangeDeg, cal.zeroed);
+  for (int j = 0; j < 12; j++) n += snprintf(buf + n, sizeof(buf) - n, "%s%d", j ? "," : "", lastCounts[j]);
+  n += snprintf(buf + n, sizeof(buf) - n, "],\"z\":[");
+  for (int j = 0; j < 12; j++) n += snprintf(buf + n, sizeof(buf) - n, "%s%u", j ? "," : "", cal.zero[j]);
+  n += snprintf(buf + n, sizeof(buf) - n, "],\"sg\":[");
+  for (int j = 0; j < 12; j++) n += snprintf(buf + n, sizeof(buf) - n, "%s%d", j ? "," : "", (int)cal.sign[j]);
+  n += snprintf(buf + n, sizeof(buf) - n, "],\"id\":[");
+  for (int j = 0; j < 12; j++) n += snprintf(buf + n, sizeof(buf) - n, "%s%u", j ? "," : "", (unsigned)cal.id[j]);
+  n += snprintf(buf + n, sizeof(buf) - n, "],\"q\":[");
+  for (int j = 0; j < 12; j++) n += snprintf(buf + n, sizeof(buf) - n, "%s%.1f", j ? "," : "", robot.q(j) * 57.2958f);
+  n += snprintf(buf + n, sizeof(buf) - n, "],\"msg\":\"%s\"}\n", robot.state == ST_FAULT ? robot.reason : tel.note);
+  out.write((const uint8_t *)buf, n);
 }
 static void note(const char *msg, uint32_t ms = 3000) {
   snprintf(tel.note, sizeof(tel.note), "%s", msg);
@@ -168,7 +201,7 @@ static void help() {
   say("di     : wide 1|0 (dang vai 0.15 rad, kho lat ngang hon) | kick 1|0 (go ket chan khi bat dau di tren doc)");
   say("xem    : status | imu | show | bench | ui");
   say("servo  : scan | setid CU MOI | raw <lenh> | bridge | setbaud N | baud N | release");
-  say("chinh  : map KHOP ID | dir KHOP 1|-1 | jog KHOP DO | zero | setzero KHOP COUNTS | range 270 | imumap +x +y +z | save");
+  say("chinh  : map KHOP ID | dir KHOP 1|-1 | jog KHOP DO | goto KHOP DO | home0 | mount90 | mid1500 | zero [KHOP] | setzero KHOP COUNTS | range 270 | imumap +x +y +z | save | json");
 }
 
 // so servo (theo bang ID) tra loi o toc do hien tai
@@ -355,6 +388,39 @@ static void command(char *line) {
                                   : (j % 3 == 0 ? "sang PHAI robot" : "ra SAU"),
         j, -cal.sign[j]);
     say("go 'release' de nha luc");
+  } else if (is("goto", 2)) {
+    int j;
+    if (!needIdle() || !jointArg(argv[1], j)) return;
+    float deg = atof(argv[2]);
+    float rad = vmc::clampf(deg * 0.0174532925f, cfg::JOINT_LO[j % 3], cfg::JOINT_HI[j % 3]);
+    int cnt = vmc::clampf((float)toCounts(cal, j, rad), (float)servo::POS_MIN, (float)servo::POS_MAX);
+    char buf[48];
+    int n = servo::cmd(buf, sizeof(buf), cal.id[j], "PULR");
+    n += servo::move(buf + n, sizeof(buf) - n, cal.id[j], cnt, 600);
+    busSend(buf, n);
+    say("khop %d (%s-%s) -> %+.1f do (xung %d)", j, LEG_NAME[j / 3], JOINT_NAME[j % 3], rad * 57.2958f, cnt);
+  } else if (is("home0", 0) || is("mount90", 0) || is("mid1500", 0)) {
+    if (!needIdle()) return;
+    static const float M90[3] = {0.0f, -44.34f * 0.0174532925f, -2.48f * 0.0174532925f};
+    busSendAll(cal, "PULR");
+    char buf[280];
+    int n = 0;
+    for (int j = 0; j < 12; j++) {
+      int cnt = !strcmp(c, "mid1500") ? 1500 : toCounts(cal, j, !strcmp(c, "mount90") ? M90[j % 3] : 0.0f);
+      cnt = (int)vmc::clampf((float)cnt, (float)servo::POS_MIN, (float)servo::POS_MAX);
+      n += servo::move(buf + n, sizeof(buf) - n, cal.id[j], cnt, 1000);
+    }
+    busSend(buf, n);
+    say(!strcmp(c, "mount90") ? "da dua 12 khop ve goc lap 90 do (vai 0, hong -44.34, goi -2.48)"
+        : !strcmp(c, "mid1500") ? "da dua 12 servo ve tam co khi xung 1500"
+        : "da dua 12 khop ve goc 0 dung chuan");
+  } else if (is("zero", 1)) {
+    int j;
+    if (!needIdle() || !jointArg(argv[1], j)) return;
+    if (lastCounts[j] < 0 || robot.joint[j].lost) return say("khop %d chua doc duoc", j);
+    cal.zero[j] = (uint16_t)lastCounts[j];
+    cal.zeroed = 1;
+    say("da lay moc 0 khop %d = %u. 'save' de luu.", j, cal.zero[j]);
   } else if (is("zero", 0)) {
     if (!needIdle()) return;
     for (int j = 0; j < 12; j++)
@@ -362,6 +428,8 @@ static void command(char *line) {
     for (int j = 0; j < 12; j++) cal.zero[j] = lastCounts[j];
     cal.zeroed = 1;
     say("da lay moc 0 cho 12 khop. 'save' de luu.");
+  } else if (is("json", 0)) {
+    sendTelemetryJson(replyToWifi ? (Stream &)wifiBus : (Stream &)Serial, replyToWifi ? "@T" : "");
   } else if (is("setzero", 2)) {          // dat tay moc 0 cua 1 khop (so xung 500..2500, tu firmware/leg_calib)
     int j;
     int counts = atoi(argv[2]);
@@ -397,6 +465,7 @@ static void pollUsb() {
   }
   static char line[96];
   static size_t n = 0;
+  replyToWifi = false;
   while (Serial.available()) {
     char ch = Serial.read();
     if (ch == '\n' || ch == '\r') {
@@ -406,6 +475,30 @@ static void pollUsb() {
     } else if (n < sizeof(line) - 1) {
       line[n++] = ch;
     }
+  }
+}
+
+// Doc lenh tu ESP32 Wi-Fi (USART2 PA2/PA3) va day telemetry JSON 10 Hz len ESP32
+static void pollWifi() {
+  static char wline[96];
+  static size_t wn = 0;
+  replyToWifi = true;
+  while (wifiBus.available()) {
+    char ch = wifiBus.read();
+    if (ch == '\n' || ch == '\r') {
+      wline[wn] = 0;
+      if (wn) command(wline);
+      wn = 0;
+    } else if (wn < sizeof(wline) - 1) {
+      wline[wn++] = ch;
+    }
+  }
+  replyToWifi = false;
+  static uint32_t lastPushMs = 0;
+  uint32_t ms = millis();
+  if (ms - lastPushMs >= 100) {
+    lastPushMs = ms;
+    sendTelemetryJson(wifiBus, "@T");
   }
 }
 
@@ -666,6 +759,7 @@ void setup() {
   g_mon.resetFlags = RCC->RSR;
   RCC->RSR |= RCC_RSR_RMVF;
   Serial.begin(115200);
+  wifiBus.begin(WIFI_BAUD);
   cacheOn();                          // phai sau Serial.begin(), xem clock.cpp
   pinMode(BTN_KEY, INPUT_PULLUP);
   pinMode(BTN_STOP, INPUT_PULLUP);
@@ -743,6 +837,7 @@ void loop() {
   if (imuOk) readImu();
   if (!bridge) busPoll(robot, cal, nextTickUs);
   pollUsb();
+  pollWifi();
   pollButtons();
   display();
 

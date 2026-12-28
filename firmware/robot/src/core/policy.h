@@ -28,6 +28,8 @@ struct Policy {
   float actAlpha;
   // train cung lop giu than phang theo roll khi di (deploy.json "walk_level"): cong vmc::WalkLevel sau mang.
   bool walkLevel;
+  // mang di 4 chan kieu trot-residual 48 ngo vao (walk_natural_v2: vmc::trotRef + residual + WalkVmc 2 truc).
+  bool trotResidual;
 };
 
 constexpr int MAX_WIDTH = 256;

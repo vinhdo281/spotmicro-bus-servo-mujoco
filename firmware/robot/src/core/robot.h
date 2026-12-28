@@ -31,7 +31,7 @@ class Robot {
   float volt = 0;                 // <= 0: khong do duoc
   Joint joint[12];
   char reason[24] = "";
-  float obsNow[46] = {0};
+  float obsNow[48] = {0};
   float obsHind[48] = {0};        // quan sat cua mang di 2 chan (TASK_HIND)
   // Nga (dang dung 2 chan, mang biped, hoac mang 4 chan khong biet tu dung day): chuyen sang mang 4 chan co tu dung
   // day thay vi nha luc. main.cpp dat 'rescue' = mang recover da qua tu kiem tra. Khong co thi khoa loi nhu cu.
@@ -46,8 +46,8 @@ class Robot {
   const float *vmcDz() const { return vmcCtl.dz; }   // do doi chieu dai 4 chan [m]
   bool walkLevelOn() const { return policy && policy->walkLevel; }
   float walkLevelD() const { return walkLvl.D; }     // khi di: chan trai rut D, chan phai dai D [m]
-  // Bo sung quanh mang di bo 4 chan (vmc.h): dang vai cho kho lat ngang, go ket chan khi bat dau di tren doc
-  bool wideEnable = true, kickEnable = true;
+  // Bo sung quanh mang di bo 4 chan (vmc.h): mac dinh wide=false de khoa vai 90 do khi di thang/dung yen
+  bool wideEnable = false, kickEnable = true;
   float wideNow() const { return wide; }             // goc dang vai dang ap dung [rad]
   bool kicking() const { return kick.kickT > 0; }
   uint16_t kicks() const { return kick.count; }
@@ -95,18 +95,21 @@ class Robot {
   float hindUp = 0;             // da dung thang bao lau [s]
   float hindCmd[3] = {0};       // lenh da loc
   float gait = 0;               // pha nhip buoc [rad]
-  float hindYaw = 0, hindYawRef = 0;   // goc xoay tich phan tu con quay, de giu huong khi di
+  float hindYaw = 0, hindYawRef = 0, hindWf = 0, hindWi = 0;   // giu huong + bam toc do xoay yaw PI 2 chan
+  float hindEpf = 0, hindWpf = 0, hindWrf = 0, hindIr = 0;     // bo on dinh 2 chan + Capture-Point
   void hindTick(uint32_t ms);
   void landTick(uint32_t ms);
   void buildObs(uint32_t ms);
   void policyTick(uint32_t ms);
   bool expertAction(float *out);   // dang nga: ghi tu the mau (tu dung day) vao out, tra ve true
-  float yaw = 0, yawRef = 0;    // goc xoay tich phan tu con quay (giu huong)
+  float yaw = 0, yawRef = 0, yawInt = 0, hhDiffWz = 0;  // giu huong PID chong tran tich phan + lai vi sai khoa vai 90 do
   bool holding = false;
   bool cmdLatch = false;        // vua nga: bo qua lenh di cho toi khi nguoi dung gui lenh 0 (nhu tay ga RC)
   float catchT = -1;            // >= 0: vua nga tu 2 chan, dang do bang chan truoc, chua cho keyframe [s]
   vmc::StandVmc vmcCtl;
   vmc::WalkLevel walkLvl;       // giu than phang theo roll khi di (chi voi mang co walkLevel)
+  vmc::WalkVmc walkVmc;         // VMC 2 truc Pitch + Roll khi di (mang trotResidual walk_natural_v2)
+  float trotPhase = 0, trotAmp = 0;
   vmc::FeetWatch feetWatch;     // do cao 4 ban chan lenh trong 0.5 s gan nhat
   vmc::StallKick kick;
   float wide = 0;               // goc dang vai dang nam trong target [rad]; mang va VMC lam viec voi target tru phan nay

@@ -29,6 +29,19 @@ inline void offset(float t, float a, float out[4]) {
   out[3] = SLOPE_K[3] * w * a;
 }
 
+// bu doc ngang (roll) cho 2 chan sau (vai giu 0): vi sai chieu dai 2 chan sau RL / RR
+constexpr float ROLL_SLOPE_RK = 0.60f, ROLL_SLOPE_RH = 0.20f;
+inline void rollOffset(float t, float r, float out[4]) {
+  using namespace standref;
+  r = vmc::clampf(r, -SLOPE_MAX, SLOPE_MAX);
+  float w = vmc::clampf((t - SLOPE_T[0]) / (SLOPE_T[1] - SLOPE_T[0]), 0.0f, 1.0f);
+  float drk = ROLL_SLOPE_RK * w * r, drh = ROLL_SLOPE_RH * w * r;
+  out[0] = drh;   // RL hip
+  out[1] = -drk;  // RL knee
+  out[2] = -drh;  // RR hip
+  out[3] = drk;   // RR knee
+}
+
 // san trong he the gioi [rad]: p + = cao dan ve truoc, r + = cao dan ve trai
 inline void measure(const float g[3], const float q[12], float &p, float &r) {
   float x[4], z[4];
@@ -69,6 +82,12 @@ struct Estimator {
     float a = rise() * cosf(yaw) + side() * sinf(yaw);
     a *= vmc::clampf((fabsf(a) - standref::SLOPE_DEAD[0]) / (standref::SLOPE_DEAD[1] - standref::SLOPE_DEAD[0]), 0.0f, 1.0f);
     return vmc::clampf(a, -standref::SLOPE_MAX, standref::SLOPE_MAX);
+  }
+  float roll(float t) const {
+    if (!ready() || t < T1) return 0.0f;
+    float r = -rise() * sinf(yaw) + side() * cosf(yaw);
+    r *= vmc::clampf((fabsf(r) - standref::SLOPE_DEAD[0]) / (standref::SLOPE_DEAD[1] - standref::SLOPE_DEAD[0]), 0.0f, 1.0f);
+    return vmc::clampf(r, -standref::SLOPE_MAX, standref::SLOPE_MAX);
   }
 };
 

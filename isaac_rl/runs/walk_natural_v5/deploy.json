@@ -1,0 +1,9 @@
+{
+ "act_filter": 0.4,
+ "walk_level": false,
+ "calib": "off",
+ "native_gait": true,
+ "trot_residual": true,
+ "omni_strafe": true,
+ "note": "Ultra-smooth omni-directional (vx+vy+wz) cycloidal trot + Residual PPO around q=0 with strict yaw hold"
+}

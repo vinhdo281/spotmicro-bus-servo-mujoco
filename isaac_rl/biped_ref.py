@@ -82,6 +82,25 @@ def slope_offset(t: float, a: float) -> np.ndarray:
     return np.array([0, fh * wf, fk * wf, 0, fh * wf, fk * wf, 0, rh * w, rk * w, 0, rh * w, rk * w], dtype=np.float32) * np.float32(a)
 
 
+# Roll-slope compensation for 2-leg stand-up & standing (shoulders stay locked at 0):
+# differential RL / RR rear leg length (r > 0 = ground rises to the left -> shorten RL, lengthen RR).
+# Probe verified: RL_rk +0.1, RR_rk -0.1 gives d_roll = +3.2 deg (~0.56 rad/rad); apply gentle feedforward (0.55x)
+# and let closed-loop BipedStabilizer trim the remainder without over-tilting.
+ROLL_SLOPE_RK = 0.60    # rad per side per rad ground roll
+ROLL_SLOPE_RH = 0.20    # rad per side per rad ground roll (keeps flat facets flush with ground)
+
+
+def roll_slope_offset(t: float, r: float) -> np.ndarray:
+    """Differential rear-leg offsets for ground roll r [rad] (+ = left side higher); shoulders stay 0."""
+    r = min(max(r, -SLOPE_MAX), SLOPE_MAX)
+    w, _ = slope_weights(t)
+    if w <= 0.0 or abs(r) < 1e-4:
+        return np.zeros(12, dtype=np.float32)
+    drk = ROLL_SLOPE_RK * w * r
+    drh = ROLL_SLOPE_RH * w * r
+    return np.array([0, 0, 0, 0, 0, 0, 0, drh, -drk, 0, -drh, drk], dtype=np.float32)
+
+
 def ground_in_body(q):
     """(pitch, roll) of the plane through the 4 feet in the body frame; pitch + = rises ahead, roll + = rises to the left."""
     try:
@@ -142,6 +161,14 @@ class SlopeEstimator:
         a *= min(max((abs(a) - SLOPE_DEAD[0]) / (SLOPE_DEAD[1] - SLOPE_DEAD[0]), 0.0), 1.0)
         return min(max(a, -SLOPE_MAX), SLOPE_MAX)
 
+    def roll(self, t: float) -> float:
+        """Ground roll along the present heading [rad], + = ground rises to the left."""
+        if self.n == 0 or t < self.T1:
+            return 0.0
+        r = -(self.p - self.zero[0]) * float(np.sin(self.yaw)) + (self.r - self.zero[1]) * float(np.cos(self.yaw))
+        r *= min(max((abs(r) - SLOPE_DEAD[0]) / (SLOPE_DEAD[1] - SLOPE_DEAD[0]), 0.0), 1.0)
+        return min(max(r, -SLOPE_MAX), SLOPE_MAX)
+
 
 # ---- sitting back down (2026-12-24; Robot::hindTick in the firmware does the same) ----
 # Stop stepping, play the table backwards with the policy still ON to SIT_T, where the body is low and ~34 deg nose up,
@@ -151,16 +178,151 @@ class SlopeEstimator:
 SIT_SETTLE = 1.0                        # s without stepping before the table runs backwards
 SIT_CALM = (0.06, 0.25)                 # rad, rad/s: |pitch - table| and |pitch rate| during SIT_SETTLE
 SIT_WAIT = 4.0                          # s: longest wait for that
-SIT_T = 4.8                             # s on the table where the front legs reach out
+SIT_T = 5.30                            # s on the table where the front legs reach out (catches cleanly at ~48 deg pitch)
 SIT_LAND_FROM = 3.0                     # s: asked to sit earlier than this in the stand-up -> straight to the 4-leg ramp
 SIT_LAND = (-0.3, 0.0, -0.3, 0.2)       # rad: front hip, front knee, rear hip, rear knee
-SIT_LAND_S, SIT_RAMP_S = 0.4, 1.0       # s: hold SIT_LAND, then ramp to the 4-leg pose
+SIT_LAND_S, SIT_RAMP_S = 0.55, 1.0      # s: smooth blend into SIT_LAND, then ramp to the 4-leg pose
 SIT_UP_MIN = 0.85                       # cos(tilt) after the ramp; below = left sitting on its rear (~47 deg) -> self-recovery
 
 
 def sit_land_pose() -> np.ndarray:
     fh, fk, rh, rk = SIT_LAND
     return np.array([0, fh, fk, 0, fh, fk, 0, rh, rk, 0, rh, rk], dtype=np.float64)
+
+
+def sit_rate(theta: float, ref_theta: float) -> float:
+    """Descent speed t_rate (< 0) during sit-down."""
+    return -0.95
+
+
+def sit_assist_offset(t: float, theta: float, ref_theta: float, wy: float) -> np.ndarray:
+    """Joint offset active ONLY while sitting down (t_rate < 0): applies gentle nose-down rear hip/knee torque
+    (-rh, -rk verified to pitch forward) plus slight forward front-leg reach so the torso smoothly tips forward
+    onto the front feet instead of rebounding backward."""
+    out = np.zeros(12, dtype=np.float32)
+    u = min(max((6.70 - t) / max(6.70 - SIT_T, 0.3), 0.0), 1.0)
+    e = max(theta - ref_theta, 0.0)         # > 0: torso lagging behind downward reference (still too upright)
+    out[1] = out[4] = -0.25 * u
+    out[2] = out[5] = +0.30 * u
+    out[7] = out[10] = float(np.clip(-0.40 * e - 0.08 * u, -0.30, 0.0))
+    out[8] = out[11] = float(np.clip(-0.22 * e, -0.22, 0.0))
+    return out
+
+
+# ---- Active closed-loop 2-leg pitch + roll stabilizer + Capture-Point Reflex Step ----
+# Quiet inside a deadband at rest (preserves < 0.17 deg resting jitter at noise=1.0), reacts rapidly to hard pushes
+# and side slopes without unlocking shoulders.
+STAB_P_DEAD = 0.032     # rad (~1.8 deg): calm deadband on pitch error
+STAB_W_DEAD = 0.22      # rad/s: calm deadband on pitch rate
+STAB_P_KP = 0.32        # rear-knee CoM-shift proportional gain (+rk shifts CoM forward on backward push)
+STAB_P_KD = 0.075       # rear-knee CoM-shift derivative damping
+STAB_P_MAX = 0.24       # rad max rear knee CoM-shift assist
+STAB_R_DEAD = 0.028     # rad (~1.6 deg): calm deadband on roll
+STAB_R_KP = 0.40        # differential rear-leg roll proportional gain
+STAB_R_KD = 0.08        # differential rear-leg roll damping (d_roll = m8*wx - m6*wz)
+STAB_R_KI = 0.32        # slow roll integral (levels +-4..5 deg side slopes)
+STAB_R_MAX = 0.20       # rad max differential rear roll assist
+# Capture-point reflex step (automatic recovery step ONLY when shoved beyond static sole stability margin)
+CP_ON_FWD = -0.095      # rad: trigger forward catch step on hard forward push (above noise & 1-2 N static regime)
+CP_ON_BACK = 0.115      # rad: trigger backward catch step on hard backward push
+CP_OFF = 0.035          # rad: release reflex step once upright and calm
+CP_TAU = 0.20           # s: capture-point velocity horizon (epf + CP_TAU * wpf)
+
+
+class BipedStabilizer:
+    """Fast closed-loop pitch/roll CoM-shift stabilization + Capture-Point Reflex Step for 2-leg mode."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.ir = 0.0
+        self.epf = 0.0
+        self.wpf = 0.0
+        self.wrf = 0.0
+        self.catch_vx = 0.0
+        self.catch_t = 0.0
+
+    @staticmethod
+    def _dead(x: float, d: float) -> float:
+        return 0.0 if abs(x) <= d else x - float(np.sign(x)) * d
+
+    def catch_step_vx(self, t: float, mat, gyro, user_vx: float, user_wz: float, dt: float, allow: bool = True) -> float:
+        """Automatic capture-point reflex step when standing still (user_cmd == 0) and hit by a hard sagittal push.
+        Returns extra vx [m/s] (0.0 when calm, sitting, or when user is commanding motion)."""
+        if not allow or t < T_UP + 0.5 or abs(user_vx) > MOVE_VX or abs(user_wz) > MOVE_WZ:
+            self.catch_vx = 0.0
+            self.catch_t = 0.0
+            return 0.0
+        theta = float(np.arctan2(mat[6], mat[8]))
+        e_p = theta - float(ref_state(t)[1])
+        wp = -float(gyro[1])
+        self.epf += dt / (0.025 + dt) * (e_p - self.epf)
+        self.wpf += dt / (0.025 + dt) * (wp - self.wpf)
+        cp = self.epf + CP_TAU * self.wpf
+        if cp < CP_ON_FWD:
+            self.catch_vx = float(np.clip(-1.8 * cp, 0.11, 0.17))
+            self.catch_t = 0.30
+        elif cp > CP_ON_BACK:
+            self.catch_vx = float(np.clip(-1.0 * cp, -0.085, -0.045))
+            self.catch_t = 0.30
+        elif self.catch_t > 0.0:
+            self.catch_t -= dt
+            if abs(cp) < CP_OFF:
+                self.catch_vx *= max(0.0, 1.0 - dt / 0.08)
+                if abs(self.catch_vx) < MOVE_VX:
+                    self.catch_vx = 0.0
+                    self.catch_t = 0.0
+        else:
+            self.catch_vx = 0.0
+        return self.catch_vx
+
+    def step(self, t: float, mat, gyro, moving: bool, sitting: bool, dt: float) -> np.ndarray:
+        """-> 12-joint corrective offset [rad] (shoulders strictly 0)."""
+        out = np.zeros(12, dtype=np.float32)
+        theta = float(np.arctan2(mat[6], mat[8]))
+        ref_th = float(ref_state(t)[1])
+        if sitting:
+            self.ir *= max(0.0, 1.0 - dt / 0.25)
+            return sit_assist_offset(t, theta, ref_th, float(gyro[1]))
+        if t < T_UP + 0.15:
+            # Let stand-up policy + slope_offset + roll_slope_offset run cleanly through Stages 1..3
+            self.ir = 0.0
+            return out
+
+        ramp = min(max((t - (T_UP + 0.15)) / 0.35, 0.0), 1.0)
+        e_p = theta - ref_th                    # + = pitched too far BACK (nose-up)
+        wp_raw = -float(gyro[1])                # d(theta)/dt = -wy
+        roll = float(np.arcsin(min(max(float(mat[7]), -1.0), 1.0)))
+        wr_raw = float(mat[8]) * float(gyro[0]) - float(mat[6]) * float(gyro[2])
+
+        aw = dt / (0.020 + dt)
+        self.wpf += aw * (wp_raw - self.wpf)
+        self.wrf += aw * (wr_raw - self.wrf)
+
+        # ---- Pitch CoM-shift stabilization (+rk shifts CoM forward when pushed backward; -rk when pushed forward) ----
+        walk_k = 0.30 if moving else 1.0
+        ep_d = self._dead(e_p, STAB_P_DEAD)
+        wp_d = self._dead(self.wpf, STAB_W_DEAD)
+        u_rk = float(np.clip(ramp * walk_k * (STAB_P_KP * ep_d + STAB_P_KD * wp_d), -STAB_P_MAX, STAB_P_MAX))
+        out[8] = out[11] = u_rk
+
+        # ---- Roll stabilization (differential RL/RR rear leg length, shoulders strictly 0) ----
+        er_d = self._dead(roll, STAB_R_DEAD)
+        wr_d = self._dead(self.wrf, 0.22)
+        if not moving:
+            self.ir = min(max(self.ir + STAB_R_KI * er_d * dt, -0.14), 0.14)
+            if abs(roll) < STAB_R_DEAD * 0.8:
+                self.ir *= max(0.0, 1.0 - dt / 2.5)
+        else:
+            self.ir *= max(0.0, 1.0 - dt / 4.0)
+        rk_w = 0.30 if moving else 1.0
+        u_r = float(np.clip(ramp * (self.ir + rk_w * (STAB_R_KP * er_d + STAB_R_KD * wr_d)), -STAB_R_MAX, STAB_R_MAX))
+        out[7] += 0.30 * u_r
+        out[8] -= u_r
+        out[10] -= 0.30 * u_r
+        out[11] += u_r
+        return out
 
 
 def phase(t: float) -> float:
@@ -178,19 +340,42 @@ SWING_SCALE = float(os.environ.get("SPOT_SWING_SCALE") or 1.0)   # step amplitud
 MOVE_VX, MOVE_WZ = 0.02, 0.05   # below these the gait clock stops and the robot just stands
 
 
-# outer-loop heading hold while walking on the hind legs (deployment only, the policy has no yaw angle)
+# outer-loop heading hold & closed-loop yaw-rate tracking while walking on the hind legs
 HOLD_KP, HOLD_MAX = 1.5, 0.25
+YAW_FF = 0.58       # feedforward gain: raw SWING_TURN spins ~1.7x faster than commanded wz
+YAW_KP = 0.28       # closed-loop yaw-rate proportional gain
+YAW_KI = 0.80       # closed-loop yaw-rate integral gain
+YAW_TAU = 0.18      # s: low-pass on gyro yaw rate (filters 2.6 Hz stepping rock)
+VX_GAIN = 1.28      # calibrated forward/backward command gain (s11 under-tracks raw vx by ~30%)
+
+
+def scale_vx(vx: float) -> float:
+    """Calibrate commanded biped forward/backward velocity so actual speed tracks requested vx."""
+    if abs(vx) <= MOVE_VX:
+        return vx
+    return float(np.clip(vx * VX_GAIN, -0.09, 0.18))
 
 
 class HeadingHold:
-    """Integrates the yaw rate about gravity; while walking without a turn command, returns a correcting wz."""
+    """Integrates yaw rate about gravity: holds straight heading when wz = 0, and tracks commanded yaw rate via PI
+    when turning (eliminates the +65..85% open-loop yaw overshoot of SWING_TURN)."""
 
     def __init__(self):
         self.yaw = self.ref = 0.0
+        self.wf = 0.0
+        self.wi = 0.0
 
     def __call__(self, vx: float, wz: float, yaw_rate: float, dt: float) -> float:
         self.yaw += yaw_rate * dt
-        if abs(wz) > MOVE_WZ or abs(vx) <= MOVE_VX:
+        self.wf += dt / (YAW_TAU + dt) * (yaw_rate - self.wf)
+        if abs(wz) > MOVE_WZ:
+            self.ref = self.yaw
+            err = wz - self.wf
+            self.wi = min(max(self.wi + YAW_KI * err * dt, -0.25), 0.25)
+            out = YAW_FF * wz + YAW_KP * err + self.wi
+            return float(np.clip(out, -0.55, 0.55))
+        self.wi *= max(0.0, 1.0 - dt / 0.25)
+        if abs(vx) <= MOVE_VX:
             self.ref = self.yaw
             return wz
         return min(max(HOLD_KP * (self.ref - self.yaw), -HOLD_MAX), HOLD_MAX)

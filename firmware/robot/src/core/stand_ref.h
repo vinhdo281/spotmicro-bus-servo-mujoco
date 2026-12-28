@@ -35,9 +35,10 @@ constexpr float SLOPE_DEAD[2] = {0.0120f, 0.0260f};
 // duoi chan truoc do (SIT_LAND, SIT_LAND_S) -> ve 4 chan trong SIT_RAMP_S; ra lenh truoc SIT_LAND_FROM thi ve 4 chan luon
 constexpr float SIT_SETTLE = 1.0000f, SIT_WAIT = 4.0000f;
 constexpr float SIT_CALM_PITCH = 0.0600f, SIT_CALM_RATE = 0.2500f;   // rad, rad/s
-constexpr float SIT_T = 4.8000f, SIT_LAND_FROM = 3.0000f;
+constexpr float SIT_T = 5.3000f, SIT_LAND_FROM = 3.0000f;
 constexpr float SIT_LAND[4] = {-0.3000f, 0.0000f, -0.3000f, 0.2000f};   // hong truoc, goi truoc, hong sau, goi sau
-constexpr float SIT_LAND_S = 0.4000f, SIT_RAMP_S = 1.0000f;
+constexpr float SIT_LAND_S = 0.5500f, SIT_RAMP_S = 1.0000f;
+constexpr float YAW_FF = 0.58f, YAW_KP = 0.28f, YAW_KI = 0.80f, YAW_TAU = 0.18f, VX_GAIN = 1.28f;
 constexpr float SIT_UP_MIN = 0.8500f;   // cos goc nghieng sau khi ngoi; duoi muc nay = ngoi bet -> tu dung day
 // hong truoc, goi truoc, hong sau, goi sau [rad], goc ngang than chui len [rad]
 constexpr float KEY[N][5] = {

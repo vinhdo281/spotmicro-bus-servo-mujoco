@@ -33,6 +33,12 @@ def _compile(spec):
     return spec.compile()
 
 
+def _body(spec, name: str):
+    """Look up a body by name across MuJoCo <3.3 (find_body) and >=3.3/4.x (body)."""
+    fn = getattr(spec, "find_body", None) or spec.body
+    return fn(name)
+
+
 def build_model(sole=(0.0, 0.0), sole_radius=0.016):
     """MJCF model, optionally with a short flat sole (box, heel back / toe front, metres) on each rear foot. The sole
     is level with the floor in the final standing pose."""
@@ -51,8 +57,23 @@ def build_model(sole=(0.0, 0.0), sole_radius=0.016):
         mesh.name = "facet"
         mesh.uservert = verts.astype(np.float32).flatten()
         mesh.userface = faces.astype(np.int32).flatten()
+
+        # Real deployable black TPU treaded flat-sole boot visual mesh (replaces ugly smooth gray sphere!)
+        deploy_stl = os.path.join(ROOT, "sim", "meshes", "rear_foot_deploy_12_12_p5.stl")
+        has_deploy_vis = os.path.isfile(deploy_stl)
+        if has_deploy_vis:
+            vmesh = spec.add_mesh()
+            vmesh.name = "rear_foot_deploy"
+            vmesh.file = "rear_foot_deploy_12_12_p5.stl"
+            for n in ("rl", "rr"):
+                knee_stl = f"{n}_lower_leg_knee_dark.stl"
+                if os.path.isfile(os.path.join(ROOT, "sim", "meshes", knee_stl)):
+                    for ms in spec.meshes:
+                        if ms.name == f"{n}_lower_leg_dark":
+                            ms.file = knee_stl
+
         for n in ("rl", "rr"):
-            body = spec.find_body(f"{n}_lower_leg")
+            body = _body(spec, f"{n}_lower_leg")
             ball = [g for g in body.geoms if g.name == f"col_{n}_foot"][0]
             ball.contype, ball.conaffinity = 0, 0                   # the sphere stays for the foot position only
             # the shank collision capsule (radius 12 mm) ends at the foot centre; with the bottom of the tread cut away its end
@@ -61,14 +82,34 @@ def build_model(sole=(0.0, 0.0), sole_radius=0.016):
             ft = np.array(shank.fromto, dtype=float)
             u = (ft[3:] - ft[:3]) / np.linalg.norm(ft[3:] - ft[:3])
             shank.fromto = list(np.concatenate([ft[:3], ft[3:] - 0.025 * u]))
-            body.add_geom(name=f"sole_{n}", type=mujoco.mjtGeom.mjGEOM_MESH, meshname="facet", mass=0.0,
-                          pos=list(ball.pos), friction=[1.0, 0.01, 0.001])
+            # Exact convex collision hull in hidden collision group 3 (group 0 fallback if visual mesh absent)
+            body.add_geom(
+                name=f"sole_{n}",
+                type=mujoco.mjtGeom.mjGEOM_MESH,
+                meshname="facet",
+                mass=0.0,
+                pos=list(ball.pos),
+                friction=[1.0, 0.01, 0.001],
+                group=3 if has_deploy_vis else 0,
+                rgba=[0.16, 0.17, 0.19, 0.25] if has_deploy_vis else [0.5, 0.5, 0.5, 1.0],
+            )
+            if has_deploy_vis:
+                body.add_geom(
+                    name=f"vis_sole_{n}",
+                    type=mujoco.mjtGeom.mjGEOM_MESH,
+                    meshname="rear_foot_deploy",
+                    pos=list(ball.pos),
+                    contype=0,
+                    conaffinity=0,
+                    group=1,
+                    material="matte_dark",
+                )
         return _compile(spec)
     tilt = float(biped_ref.SOLE_TILT)                           # shank angle in the world when standing
     level = np.array([math.cos(tilt), 0.0, math.sin(tilt)])     # "forward and level" in the shank frame
     spec = mujoco.MjSpec.from_file(XML)
     for n in ("rl", "rr"):
-        body = spec.find_body(f"{n}_lower_leg")
+        body = _body(spec, f"{n}_lower_leg")
         foot = np.array([g for g in body.geoms if g.name == f"col_{n}_foot"][0].pos)
         up = np.array([-math.sin(tilt), 0.0, math.cos(tilt)])
         center = foot + 0.5 * (sole[1] - sole[0]) * level - up * (sole_radius - 0.005)    # bottom flush with the foot

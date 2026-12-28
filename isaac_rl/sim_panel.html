@@ -47,7 +47,30 @@ svg text{font-family:"Segoe UI",system-ui,sans-serif}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:6px 34px}.wrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:4px 8px;text-align:right;border-bottom:1px solid var(--grid);font-size:13px}th{color:var(--mute);font-weight:500}td:first-child,th:first-child{text-align:left}
 ul{margin:0;padding-left:18px}li{margin:4px 0}
-@media (max-width:1180px){main{grid-template-columns:300px minmax(0,1fr)}main>div:nth-child(3){grid-column:1/-1}.legs{grid-template-columns:repeat(4,1fr)}.modes{grid-template-columns:1fr 1fr}.side-btns{grid-column:1/-1;flex-direction:row}}
+.tabs{display:flex;gap:8px;padding:10px 18px 0;border-bottom:1px solid var(--line);background:var(--card)}
+.tab-btn{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 14px;font-weight:600;color:var(--mute)}
+.tab-btn.on{color:var(--ink);border-bottom-color:var(--s1)}
+.tab-panel{display:none}.tab-panel.on{display:block}
+.cal-wrap{padding:14px 18px 24px}
+.cal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.cal-leg{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.cal-leg h3{margin:0 0 8px;font-size:14px;color:var(--s1)}
+.cal-j{background:var(--well);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.cal-j:last-child{margin-bottom:0}
+.cal-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px}
+.cal-top b{font-size:13.5px}
+.cal-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--mute)}
+.cal-meta input[type=number]{width:68px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 6px;text-align:right}
+.cal-bar{position:relative;height:10px;background:#141414;border-radius:5px;margin:6px 0;overflow:hidden}
+.cal-bar i{position:absolute;top:0;bottom:0;background:var(--s3);opacity:.55}
+.cal-bar u{position:absolute;top:0;bottom:0;width:3px;background:var(--ink)}
+.cal-bar.warn i{background:var(--warn)}.cal-bar.bad i{background:var(--bad)}
+.cal-code{width:100%;min-height:140px;background:#111;color:#9ef0b0;border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.45 Consolas,monospace;resize:vertical}
+.guide-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}
+.guide-card{background:var(--well);border-radius:10px;padding:10px 12px;font-size:13px}
+.guide-card b{display:block;margin-bottom:4px;color:var(--ink)}
+.guide-card small{color:var(--mute);display:block;line-height:1.4}
+@media (max-width:1180px){main{grid-template-columns:300px minmax(0,1fr)}main>div:nth-child(3){grid-column:1/-1}.legs{grid-template-columns:repeat(4,1fr)}.modes{grid-template-columns:1fr 1fr}.side-btns{grid-column:1/-1;flex-direction:row}.cal-grid,.guide-grid{grid-template-columns:1fr}}
 @media (max-width:820px){main,.views,.charts,.cols{grid-template-columns:minmax(0,1fr)}.legs,.nums{grid-template-columns:1fr 1fr}}
 </style></head><body>
 <header><h1>SpotMicro</h1><span id="state">Đang kết nối…</span><span id="msg"></span>
@@ -55,6 +78,12 @@ ul{margin:0;padding-left:18px}li{margin:4px 0}
 <select id="speed" style="width:auto" aria-label="Tốc độ mô phỏng"><option value="1">Tốc độ thật</option><option value="0.5">Chậm 2 lần</option><option value="0.25">Chậm 4 lần</option></select>
 <button id="pause">Tạm dừng</button></header>
 
+<div class="tabs">
+<button class="tab-btn on" data-tab="ctrl">Điều khiển &amp; Giám sát</button>
+<button class="tab-btn" data-tab="calib">Calib Servo &amp; Góc 0 lắp ráp</button>
+</div>
+
+<div id="tab_ctrl" class="tab-panel on">
 <div class="modes">
 <button class="card-btn" data-mode="lie"><svg viewBox="0 0 72 50"><path d="M12 36h46"/><path d="M12 28h46v8H12z"/><path d="M20 30l12-14 6 18M46 30l12-14 6 18"/><path d="M4 42h64" stroke-width="2"/></svg><div><b>Nằm</b><span>Hạ bụng xuống đất, servo nghỉ</span></div><kbd>1</kbd><i class="pg"></i></button>
 <button class="card-btn" data-mode="stand4"><svg viewBox="0 0 72 50"><path d="M12 10h46v8H12z"/><path d="M18 18l-7 11 8 12M52 18l-7 11 8 12"/><path d="M4 44h64" stroke-width="2"/></svg><div><b>Đứng 4 chân</b><span>Giữ thân phẳng, đủ 4 chân chạm đất</span></div><kbd>2</kbd><i class="pg"></i></button>
@@ -74,7 +103,8 @@ ul{margin:0;padding-left:18px}li{margin:4px 0}
 <button id="stop">Dừng (phím cách)</button>
 <div class="btns" id="presets"></div>
 <label class="sw" style="margin-top:8px"><input type="checkbox" id="hold" checked><div>Giữ lệnh khi thả tay<small>Tắt thì cần lái tự về giữa, robot dừng</small></div></label>
-<label class="sw"><input type="checkbox" id="demo"><div>Chạy demo tự động<small>Lần lượt đi, xoay, lùi, dừng</small></div></label>
+<label class="sw"><input type="checkbox" id="demo"><div>Chạy demo tự động<small>Lần lượt đi, đi ngang, xoay, lùi, dừng</small></div></label>
+<label class="sw"><input type="checkbox" id="strafe"><div>Kịch bản đi ngang trái / phải<small>Tự động bước ngang sang trái → dừng → sang phải (phím A/D hoặc Q/E)</small></div></label>
 <details><summary class="hint">Chỉnh số chính xác</summary>
 <div class="row"><label for="vx">Tiến / lùi</label><input type="range" id="vx" min="-0.35" max="0.45" step="0.01" value="0"><output id="o_vx">0</output></div>
 <div class="row"><label for="wz">Xoay</label><input type="range" id="wz" min="-0.8" max="0.8" step="0.05" value="0"><output id="o_wz">0</output></div>
@@ -96,6 +126,7 @@ ul{margin:0;padding-left:18px}li{margin:4px 0}
 </div>
 <div class="nums"><div class="num"><span>Chúi trước / sau</span><b id="n_pitch">-</b></div><div class="num"><span>Nghiêng trái / phải</span><b id="n_roll">-</b></div><div class="num"><span>Chiều cao thân</span><b id="n_z">-</b></div><div class="num"><span>Hướng</span><b id="n_yaw">-</b></div></div>
 <div class="meter"><div><b>Tốc độ tiến</b><span id="t_v"></span></div><div class="track"><em></em><i id="m_v"></i><u id="k_v"></u></div></div>
+<div class="meter" id="m_vy_box"><div><b>Tốc độ đi ngang</b><span id="t_vy"></span></div><div class="track"><em></em><i id="m_vy"></i><u id="k_vy"></u></div></div>
 <div class="meter"><div><b>Tốc độ xoay</b><span id="t_w"></span></div><div class="track"><em></em><i id="m_w"></i><u id="k_w"></u></div></div>
 <div class="hint">Thanh xanh là tốc độ thật (trung bình khoảng 1 giây), vạch trắng là tốc độ được lệnh.</div>
 </section>
@@ -115,7 +146,7 @@ ul{margin:0;padding-left:18px}li{margin:4px 0}
 <section><h2>Lớp hỗ trợ</h2>
 <label class="sw"><input type="checkbox" id="vmc"><div>Giữ thân phẳng khi đứng<small>VMC co duỗi từng chân</small></div></label>
 <label class="sw"><input type="checkbox" id="feel"><div>Tìm đất cho chân bị hẫng *<small>Dựa vào góc servo đọc về để dồn lực đều 4 chân. Cần bật "Giữ thân phẳng"</small></div></label>
-<label class="sw"><input type="checkbox" id="turn_sh"><div>Xoay bằng khớp vai *<small>Vai chỉ mở khi xoay hoặc đi ngang; đứng và đi thẳng thì khóa</small></div></label>
+<label class="sw"><input type="checkbox" id="turn_sh"><div>Xoay / đi ngang bằng khớp vai *<small>Vai chỉ mở khi xoay yaw hoặc đi ngang; đứng và đi thẳng luôn khóa ở 90°</small></div></label>
 <label class="sw"><input type="checkbox" id="rear_lift"><div>Nhấc cao chân sau *<small>Bước dài hơn, qua được bậc 2 cm</small></div></label>
 <div class="hint">* Mới có trong mô phỏng, chưa có trong firmware.</div></section>
 </div>
@@ -146,12 +177,73 @@ ul{margin:0;padding-left:18px}li{margin:4px 0}
 <div class="row two"><label for="fall_rule">Nhận biết ngã khi 2 chân</label><select id="fall_rule"><option value="firmware">Như firmware (góc nghiêng)</option><option value="sim">Như bài đánh giá (thêm chiều cao)</option></select></div></div></div>
 <div class="hint">x1 là mức lúc train: trọng lực ±0,02, gyro ±0,03 rad/s, góc khớp ±0,01 rad; đá ±0,06 m/s mỗi 5–9 s (chỉ 2 chân); sai số robot: khối lượng ±10 %, trọng tâm ±8 mm, ma sát ±30 %, lực servo ±6 %.</div></details>
 </div>
+</div>
+
+<div id="tab_calib" class="tab-panel">
+<div class="cal-wrap">
+<section>
+<h2>1. Góc 0 tối ưu khi lắp servo (Servo bus 270° · 500..2500 · tâm 1500 · 7,41 xung/độ)</h2>
+<div class="hint">Lắp tất cả 12 servo sao cho <b>q = 0° nằm tại xung 1500</b> (giữa hành trình) để tận dụng tối đa biên độ không bao giờ chạm cữ cứng. Mẹo lắp chính xác <b>không cần thước đo góc</b>: bấm <b>"Đưa tới góc lắp 90°"</b> trước khi vặn ốc cần servo, căn mọi khâu theo góc vuông 90° rồi bấm <b>"Về góc 0"</b> để kiểm tra dáng đứng SpotMicro chuẩn.</div>
+<div class="guide-grid">
+<div class="guide-card"><b>Vai (ID 1, 4, 7, 10) — q₀ = 0° (xung 1500)</b><small>Biên độ: −57,3° .. +57,3° (dư 77,7° mỗi bên).<br><b>Cách lắp 90°:</b> đưa về <b>0° (1500)</b>, lắp cụm vai thẳng đứng 90° nhìn từ mặt trước/sau.</small></div>
+<div class="guide-card"><b>Hông (ID 2, 5, 8, 11) — q₀ = 0° (xung 1500, QUAN TRỌNG)</b><small>Biên độ: −128,9° .. +128,9° (chỉ dư <b>6,1°</b> mỗi bên khi tự lật dậy!).<br><b>Cách lắp 90°:</b> đưa về <b>−44,34° (1500 ∓ 328)</b> → lắp đùi <b>thẳng đứng 90°</b> vuông góc thân. Về 0° đùi tự ngả sau đúng 44,34°.</small></div>
+<div class="guide-card"><b>Gối (ID 3, 6, 9, 12) — q₀ = 0° (xung 1500)</b><small>Biên độ: −68,8° .. +90,0° (dư 66° / 45°).<br><b>Cách lắp 90°:</b> đưa về <b>−2,48° (1500 ∓ 18)</b> → lắp cẳng chân <b>vuông góc 90° (chữ L)</b> với đùi. Về 0° góc trong là 92,5°, bàn chân ngay dưới hông.</small></div>
+</div>
+</section>
+
+<section>
+<h2>2. Nguồn điều khiển &amp; thao tác nhanh</h2>
+<div class="cols">
+<div>
+<div class="row two"><label for="cal_target">Đối tượng</label>
+<select id="cal_target"><option value="sim">Mô phỏng MuJoCo 3D (xem trước tư thế lắp)</option><option value="esp">Robot thật qua ESP32 Wi-Fi</option></select></div>
+<div class="row two" id="esp_row" style="display:none"><label for="esp_url">Địa chỉ ESP32</label>
+<div style="display:flex;gap:6px"><input type="text" id="esp_url" value="http://192.168.4.1" style="flex:1;background:var(--well);border:1px solid var(--line);border-radius:8px;padding:5px 8px"><button id="esp_ping">Kết nối</button></div></div>
+<div class="row"><label for="cal_range">Góc servo (°)</label><input type="number" id="cal_range" value="270" min="90" max="360" style="background:var(--well);border:1px solid var(--line);border-radius:6px;padding:4px 8px"><output id="esp_stat">Sim 3D</output></div>
+</div>
+<div>
+<div class="btns">
+<button id="cal_mount90" class="on">Đưa tới góc lắp 90°</button>
+<button id="cal_zero_pose">Về góc 0 (Đứng chuẩn)</button>
+<button id="cal_mid1500">Về xung 1500</button>
+<button id="cal_release" style="background:#4a1d1e;border-color:#7a3031">Nhả lực (Release)</button>
+<button id="cal_setzero_all">Đặt tất cả làm góc 0</button>
+<button id="cal_save">Lưu cấu hình</button>
+<button id="cal_scan" style="display:none">Quét ID servo</button>
+<button id="cal_exit">Thoát Calib → Đứng 4 chân</button>
+</div>
+<div class="hint" id="cal_msg">Trong mô phỏng 3D, robot được kê lên giá ảo để bạn thử góc lắp 90° và kiểm tra từng khớp an toàn.</div>
+</div>
+</div>
+</section>
+
+<div class="cal-grid" id="cal_grid"></div>
+
+<section style="margin-top:14px">
+<h2>3. Lệnh nạp trực tiếp cho STM32 (Serial / ESP32 Wi-Fi)</h2>
+<textarea id="cal_code" class="cal-code" readonly></textarea>
+<div class="btns" style="margin-top:8px">
+<button id="cal_copy">Sao chép lệnh</button>
+<button id="cal_push_esp">Gửi toàn bộ xuống STM32 qua ESP32 Wi-Fi</button>
+<button id="cal_reset_cfg">Đặt lại mặc định (1500)</button>
+</div>
+</section>
+</div>
+</div>
 
 <script>
 const $=id=>document.getElementById(id),NS="http://www.w3.org/2000/svg";
 const C=["#338ced","#e76624","#00a888","#d28e05"],GRID="#303030",AXIS="#474747",INK="#efefef",MUTE="#9c9c9c",WARN="#fbb315",BAD="#dc3c3d";
 const GROUPS={rear:[7,8,10,11],front:[1,2,4,5],sh:[0,3,6,9]},LEG=["Trước trái","Trước phải","Sau trái","Sau phải"],JN=["Vai","Hông","Gối"];
-const avg={v:0,w:0};let seq=-1,H=[],S=null,sel=8,grp="rear",built=false,mapBuilt=false,touchT=0,boxT=0,joyOn=false;
+const avg={v:0,vy:0,w:0};let seq=-1,H=[],S=null,sel=8,grp="rear",built=false,calBuilt=false,mapBuilt=false,touchT=0,boxT=0,joyOn=false,curTab="ctrl",espCounts=null;
+document.querySelectorAll(".tab-btn").forEach(b=>b.onclick=()=>{
+ curTab=b.dataset.tab;
+ document.querySelectorAll(".tab-btn").forEach(x=>x.classList.toggle("on",x===b));
+ $("tab_ctrl").classList.toggle("on",curTab==="ctrl");
+ $("tab_calib").classList.toggle("on",curTab==="calib");
+ if(curTab==="calib"&&$("cal_target").value==="sim")post({op:"calib",act:"enter"});
+ b.blur();
+});
 async function post(o){try{await fetch("/api/do",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)})}catch(e){}}
 const setK=(key,value)=>post({op:"set",key,value});
 const drivable=()=>S&&(S.mode==="quad"||S.mode==="biped");
@@ -165,20 +257,21 @@ function drive(vx,wz,vy=0){const L=lim(),c=(v,a,b)=>Math.min(Math.max(v,a),b);vx
  $("vx").value=vx;$("wz").value=wz;$("vy").value=vy;fmtCmd();post({op:"slider",vx,vy,wz});knob(vx,wz)}
 function fmtCmd(){for(const k of ["vx","wz","vy"])$("o_"+k).textContent=(+$(k).value).toFixed(2)}
 for(const k of ["vx","wz","vy"])$(k).oninput=()=>drive(+$("vx").value,+$("wz").value,+$("vy").value);
-$("stop").onclick=()=>{if(S&&S.prog==="demo")post({op:"program",name:"manual"});drive(0,0,0)};
-$("demo").onchange=e=>{boxT=Date.now();post({op:"program",name:e.target.checked?"demo":"manual"})};
+$("stop").onclick=()=>{if(S&&(S.prog==="demo"||S.prog==="strafe"))post({op:"program",name:"manual"});drive(0,0,0)};
+$("demo").onchange=e=>{boxT=Date.now();if(e.target.checked)$("strafe").checked=false;post({op:"program",name:e.target.checked?"demo":"manual"})};
+$("strafe").onchange=e=>{boxT=Date.now();if(e.target.checked)$("demo").checked=false;post({op:"program",name:e.target.checked?"strafe":"manual"})};
 function knob(vx,wz){const L=lim(),y=-84*(vx>=0?vx/(L[1]||1):-vx/(L[0]||-1)),x=-84*wz/(L[5]||1);
  $("joyk").setAttribute("cx",x);$("joyk").setAttribute("cy",y);$("joyl").setAttribute("x2",x);$("joyl").setAttribute("y2",y)}
 const joy=$("joy");
 function joyMove(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*236-118,y=(e.clientY-r.top)/r.height*236-118;const n=Math.hypot(x,y);if(n>84){x*=84/n;y*=84/n}
  if(Math.abs(x)<9)x=0;if(Math.abs(y)<9)y=0;const L=lim();drive(+(y<0?-y/84*L[1]:y/84*L[0]).toFixed(2),+(-x/84*L[5]).toFixed(2),0)}
-joy.onpointerdown=e=>{if(!drivable())return;joyOn=true;joy.setPointerCapture(e.pointerId);if(S.prog==="demo")post({op:"program",name:"manual"});joyMove(e)};
+joy.onpointerdown=e=>{if(!drivable())return;joyOn=true;joy.setPointerCapture(e.pointerId);if(S.prog==="demo"||S.prog==="strafe")post({op:"program",name:"manual"});joyMove(e)};
 joy.onpointermove=e=>{if(joyOn)joyMove(e)};joy.onpointerup=joy.onpointercancel=()=>{if(!joyOn)return;joyOn=false;if(!$("hold").checked)drive(0,0,0)};
-const PRE={quad:[["Đi chậm",.15,0],["Đi thường",.3,0],["Đi nhanh",.45,0],["Xoay trái",0,.6],["Xoay phải",0,-.6]],biped:[["Đi chậm",.08,0],["Đi thường",.12,0],["Xoay trái",0,.3],["Xoay phải",0,-.3]]};let preFam="";
-function presets(){const f=S.family==="biped"?"biped":"quad";if(f===preFam)return;preFam=f;$("presets").innerHTML="";for(const [t,v,w] of PRE[f]){const b=document.createElement("button");b.textContent=t;b.onclick=()=>{drive(v,w);b.blur()};$("presets").appendChild(b)}}
+const PRE={quad:[["Đi chậm",.15,0,0],["Đi thường",.3,0,0],["Đi nhanh",.45,0,0],["← Ngang trái",0,0,.16],["→ Ngang phải",0,0,-.16],["Xoay trái",0,.6,0],["Xoay phải",0,-.6,0]],biped:[["Đi chậm",.08,0,0],["Đi thường",.12,0,0],["Xoay trái",0,.3,0],["Xoay phải",0,-.3,0]]};let preFam="";
+function presets(){const f=S.family==="biped"?"biped":"quad";if(f===preFam)return;preFam=f;$("presets").innerHTML="";for(const [t,v,w,vy] of PRE[f]){const b=document.createElement("button");b.textContent=t;b.onclick=()=>{if(S&&(S.prog==="demo"||S.prog==="strafe"))post({op:"program",name:"manual"});drive(v,w,vy);b.blur()};$("presets").appendChild(b)}}
 document.querySelectorAll("[data-push]").forEach(b=>b.onclick=()=>post({op:"push",dir:b.dataset.push,N:+$("push_N").value,ms:+$("push_ms").value}));
-const KEYS={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"},held=new Set(),MODEKEY={1:"lie",2:"stand4",3:"quad",4:"biped"};
-document.addEventListener("keydown",e=>{if(e.target.tagName==="SELECT"||e.ctrlKey||e.altKey||e.metaKey)return;const k=KEYS[e.key];
+const KEYS={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",a:"s_left",A:"s_left",q:"s_left",Q:"s_left",d:"s_right",D:"s_right",e:"s_right",E:"s_right"},held=new Set(),MODEKEY={1:"lie",2:"stand4",3:"quad",4:"biped"};
+document.addEventListener("keydown",e=>{if(curTab!=="ctrl"||e.target.tagName==="SELECT"||e.target.tagName==="INPUT"||e.target.tagName==="TEXTAREA"||e.ctrlKey||e.altKey||e.metaKey)return;const k=KEYS[e.key];
  if(k){e.preventDefault();if(!held.has(k)){held.add(k);post({op:"key",key:k,down:true})}}
  else if(e.key===" "){e.preventDefault();$("stop").onclick()}else if(e.key==="p"||e.key==="P")post({op:"pause"});else if(MODEKEY[e.key]&&!e.repeat)post({op:"mode",mode:MODEKEY[e.key]})});
 document.addEventListener("keyup",e=>{const k=KEYS[e.key];if(k&&held.delete(k)){e.preventDefault();post({op:"key",key:k,down:false})}});
@@ -241,19 +334,97 @@ function render(){if(!S)return;const s=S,J=s.joints,B=s.body;if(!built)build();r
  $("falls").textContent=s.falls.now!==null?`Đang tự đứng dậy ${s.falls.now.toFixed(1)} s`:`Ngã ${s.falls.n} lần`;
  let mj=0,mi=0;J.jit.forEach((v,i)=>{if(v>mj){mj=v;mi=i}});const q=mj<.2?0:mj<.5?1:2;$("shake").firstChild.style.background=["var(--good)",WARN,BAD][q];$("shake").lastChild.textContent=["Không rung","Rung nhẹ","Rung mạnh"][q]+(q?` ${mj.toFixed(2)}° (${jname(mi)})`:"");
  const target=s.mode==="sit"?(s.after||"stand4"):s.after;document.querySelectorAll(".card-btn").forEach(b=>{const m=b.dataset.mode,on=m===s.mode&&!(target&&target!==s.mode),nx=target===m&&m!==s.mode;b.classList.toggle("on",on);b.classList.toggle("next",nx);b.lastElementChild.style.width=s.progress!==null&&(nx||(on&&!target))?100*s.progress+"%":"0"});$("presets").style.opacity=drivable()?1:.35;
- const dr=drivable();joy.classList.toggle("off",!dr);$("joyhint").textContent=!dr?'Chọn "Đi 4 chân" hoặc "2 chân" để lái':s.mode==="biped"&&s.progress!==null?"Đang đứng dậy, chờ chút rồi lái":`Tiến ${s.cmd[0].toFixed(2)} m/s · xoay ${s.cmd[2].toFixed(2)} rad/s`;
+ const dr=drivable();joy.classList.toggle("off",!dr);$("joyhint").textContent=!dr?'Chọn "Đi 4 chân" hoặc "2 chân" để lái':s.mode==="biped"&&s.progress!==null?"Đang đứng dậy, chờ chút rồi lái":s.family==="quad"?`Tiến ${s.cmd[0].toFixed(2)} · ngang ${s.cmd[1].toFixed(2)} m/s · xoay ${s.cmd[2].toFixed(2)} rad/s`:`Tiến ${s.cmd[0].toFixed(2)} m/s · xoay ${s.cmd[2].toFixed(2)} rad/s`;
  if(!joyOn&&Date.now()-touchT>500){const L=s.limits;if(dr){for(const [k,a,b] of [["vx",0,1],["vy",2,3],["wz",4,5]]){$(k).min=L[a];$(k).max=L[b]}}["vx","vy","wz"].forEach((k,i)=>$(k).value=s.slider[i]);fmtCmd();knob(dr?s.cmd[0]:0,dr?s.cmd[2]:0)}
  $("vyrow").style.display=s.family==="biped"?"none":"";
- if(Date.now()-boxT>600){for(const k of BOX)$(k).checked=s.knobs[k];$("demo").checked=s.prog==="demo"}
+ $("m_vy_box").style.display=s.family==="biped"?"none":"";
+ if(Date.now()-boxT>600){for(const k of BOX)$(k).checked=s.knobs[k];$("demo").checked=s.prog==="demo";$("strafe").checked=s.prog==="strafe"}
  for(const k in KNOB)if(k!=="rand"&&Date.now()-(kT[k]||0)>800){$(k).value=s.knobs[k];$("o_"+k).textContent=KNOB[k](+$(k).value)}
  for(const k of ["on_fall","fall_rule"])if(document.activeElement!==$(k))$(k).value=s.knobs[k];
  const legs=[0,1,2,3].map(i=>legPts(i,s.info.geom,J.q));drawSide(s,legs);drawTop(s,legs);
  $("n_pitch").textContent=B.pitch.toFixed(1)+"°";$("n_roll").textContent=B.roll.toFixed(1)+"°";$("n_z").textContent=(B.z*1000).toFixed(0)+" mm";$("n_yaw").textContent=B.yaw.toFixed(0)+"°";
- const bi=s.family==="biped";if(!s.paused){avg.v+=.12*(B.vfwd-avg.v);avg.w+=.12*(B.wz-avg.w)}meter("v",avg.v,s.cmd[0],bi?.2:.6,"m/s");meter("w",avg.w,s.cmd[2],bi?.6:1,"rad/s");
+ const bi=s.family==="biped";if(!s.paused){avg.v+=.12*(B.vfwd-avg.v);avg.vy+=.12*(B.vlat-avg.vy);avg.w+=.12*(B.wz-avg.w)}meter("v",avg.v,s.cmd[0],bi?.2:.6,"m/s");meter("vy",avg.vy,s.cmd[1],.25,"m/s");meter("w",avg.w,s.cmd[2],bi?.6:1,"rad/s");
  const tm=s.info.tau_max,rows=document.querySelectorAll("#tab tbody tr");
  for(let i=0;i<12;i++){const u=Math.min(Math.abs(J.tau[i])/tm,1),b=$("j"+i),f=b.children[1].firstChild;f.style.width=100*u+"%";f.style.background=u<.6?C[0]:u<.8?WARN:BAD;b.children[2].textContent=Math.round(100*u)+"%";b.classList.toggle("sel",i===sel);
   const c=rows[i].children;[J.tgt[i].toFixed(1),J.q[i].toFixed(1),(J.q[i]-J.tgt[i]).toFixed(1),J.qd[i].toFixed(0),J.tau[i].toFixed(2),J.tau_pk[i].toFixed(2),J.jit[i].toFixed(2),J.tjit[i].toFixed(3)].forEach((t,k)=>c[k+1].textContent=t)}
- const I=s.info;$("pinfo").textContent=`Đang dùng: 4 chân ${I.quad||"không có ("+I.quad_err+")"}; 2 chân ${I.biped}. Robot nặng ${I.mass.toFixed(2)} kg.`;syncSel("ckpt",I.biped);syncSel("qckpt",I.quad_path);charts()}
+ const I=s.info;$("pinfo").textContent=`Đang dùng: 4 chân ${I.quad||"không có ("+I.quad_err+")"}; 2 chân ${I.biped}. Robot nặng ${I.mass.toFixed(2)} kg.`;syncSel("ckpt",I.biped);syncSel("qckpt",I.quad_path);if(s.calib)renderCalib(s.calib);charts()}
+
+/* ---- servo calibration tab ---- */
+const MOUNT90=[-0.0,-44.34,-2.48];
+const CAL_JINFO=["Thẳng đứng 90° (tâm 1500)","Lắp dọc 90° ở −44,34° (dư ±6,1°)","Lắp chữ L 90° ở −2,48°"];
+const calIsEsp=()=>$("cal_target").value==="esp";
+const espBase=()=>$("esp_url").value.replace(/\/+$/,"");
+async function espCmd(line){
+ try{
+  const r=await fetch(espBase()+"/api/cmd",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cmd:line})});
+  const j=await r.json();$("cal_msg").textContent="ESP32 → "+(j.reply||j.msg||"ok");return j;
+ }catch(e){$("cal_msg").textContent="Lỗi kết nối ESP32 ("+espBase()+"): kiểm tra Wi-Fi SpotMicro-AP";}
+}
+function buildCalib(){
+ const g=$("cal_grid");g.innerHTML="";
+ LEG.forEach((ln,li)=>{
+  const box=document.createElement("div");box.className="cal-leg";box.innerHTML=`<h3>${ln} (${["FL","FR","RL","RR"][li]})</h3>`;
+  JN.forEach((jn,ki)=>{
+   const j=3*li+ki,d=document.createElement("div");d.className="cal-j";
+   d.innerHTML=`<div class="cal-top"><b>#${j} · ${jn}</b><span id="cq_${j}" style="font-variant-numeric:tabular-nums">0.0° · 1500</span></div>
+   <div class="cal-meta">ID <input type="number" id="cid_${j}" min="0" max="254" value="${j+1}">
+    Chiều <button id="csg_${j}" style="padding:3px 8px">+1</button>
+    Zero <input type="number" id="cz_${j}" min="500" max="2500" value="1500">
+    <span style="color:var(--mute)">${CAL_JINFO[ki]}</span></div>
+   <div class="row" style="margin:6px 0 4px"><label>Góc thử</label><input type="range" id="cr_${j}" min="-130" max="130" step="0.5" value="0"><output id="co_${j}">0.0°</output></div>
+   <div class="cal-bar" id="cb_${j}"><i></i><u></u></div>
+   <div class="btns"><button data-cj="${j}" data-d="-5">−5°</button><button data-cj="${j}" data-d="-1">−1°</button><button data-cj="${j}" data-set="0">0°</button><button data-cj="${j}" data-d="1">+1°</button><button data-cj="${j}" data-d="5">+5°</button><button data-cj="${j}" data-set="${MOUNT90[ki]}">Lắp 90°</button><button data-czero="${j}">Đặt làm 0</button></div>`;
+   box.appendChild(d);
+  });
+  g.appendChild(box);
+ });
+ for(let j=0;j<12;j++){
+  $("cid_"+j).onchange=e=>{const v=+e.target.value;post({op:"calib",act:"cfg",j,id:v});if(calIsEsp())espCmd(`map ${j} ${v}`)};
+  $("cz_"+j).onchange=e=>{const v=+e.target.value;post({op:"calib",act:"cfg",j,zero:v});if(calIsEsp())espCmd(`setzero ${j} ${v}`)};
+  $("csg_"+j).onclick=()=>{const cur=+$("csg_"+j).textContent>=0?-1:1;post({op:"calib",act:"cfg",j,sign:cur});if(calIsEsp())espCmd(`dir ${j} ${cur}`)};
+  $("cr_"+j).oninput=e=>{const deg=+e.target.value;$("co_"+j).textContent=deg.toFixed(1)+"°";if(calIsEsp())espCmd(`goto ${j} ${deg.toFixed(1)}`);else post({op:"calib",act:"set_q",j,deg})};
+ }
+ g.querySelectorAll("[data-cj]").forEach(b=>b.onclick=()=>{const j=+b.dataset.cj;if(b.dataset.set!==undefined){const deg=+b.dataset.set;if(calIsEsp())espCmd(`goto ${j} ${deg.toFixed(2)}`);else post({op:"calib",act:"set_q",j,deg})}else{const d=+b.dataset.d;if(calIsEsp())espCmd(`jog ${j} ${d}`);else post({op:"calib",act:"jog",j,ddeg:d})}});
+ g.querySelectorAll("[data-czero]").forEach(b=>b.onclick=()=>{const j=+b.dataset.czero;if(calIsEsp())espCmd(`zero ${j}`);else post({op:"calib",act:"set_zero_here",j})});
+ calBuilt=true;
+}
+function renderCalib(C){
+ if(!calBuilt)buildCalib();
+ const cfg=C.cfg,cpr=2000/(Math.max(90,cfg.rangeDeg)*Math.PI/180);
+ if(document.activeElement!==$("cal_range"))$("cal_range").value=cfg.rangeDeg;
+ const lines=[`range ${cfg.rangeDeg}`];
+ for(let j=0;j<12;j++){
+  const id=cfg.id[j],sg=cfg.sign[j]>=0?1:-1,z=cfg.zero[j],deg=C.q_deg[j],cnt=(calIsEsp()&&espCounts)?espCounts[j]:C.counts[j];
+  if(document.activeElement!==$("cid_"+j))$("cid_"+j).value=id;
+  if(document.activeElement!==$("cz_"+j))$("cz_"+j).value=z;
+  $("csg_"+j).textContent=sg>0?"+1":"-1";
+  const r=$("cr_"+j);r.min=C.lo_deg[j];r.max=C.hi_deg[j];
+  if(document.activeElement!==r){r.value=deg;$("co_"+j).textContent=deg.toFixed(1)+"°"}
+  $("cq_"+j).textContent=`${deg>=0?"+":""}${deg.toFixed(1)}° · xung ${cnt}`;
+  // Range margin bar inside 500..2500
+  const loC=z+sg*(C.lo_deg[j]*Math.PI/180)*cpr,hiC=z+sg*(C.hi_deg[j]*Math.PI/180)*cpr;
+  const a=Math.min(loC,hiC),b=Math.max(loC,hiC),p=v=>Math.max(0,Math.min(100,(v-500)/20));
+  const bar=$("cb_"+j);bar.firstChild.style.left=p(a)+"%";bar.firstChild.style.width=(p(b)-p(a))+"%";bar.lastChild.style.left=p(z)+"%";
+  bar.className="cal-bar"+(a<500||b>2500?" bad":(a<540||b>2460?" warn":""));
+  lines.push(`map ${j} ${id}  |  dir ${j} ${sg>0?"+1":"-1"}  |  setzero ${j} ${z}`);
+ }
+ lines.push("save");
+ $("cal_code").value=lines.map(l=>l.replace(/\s*\|\s*/g,"\n")).join("\n");
+}
+$("cal_target").onchange=e=>{const esp=e.target.value==="esp";$("esp_row").style.display=esp?"":"none";$("cal_scan").style.display=esp?"":"none";$("esp_stat").textContent=esp?"ESP32 Wi-Fi":"Sim 3D";if(!esp&&curTab==="calib")post({op:"calib",act:"enter"})};
+$("cal_range").onchange=e=>{const v=+e.target.value;post({op:"calib",act:"cfg",rangeDeg:v});if(calIsEsp())espCmd(`range ${v}`)};
+$("cal_mount90").onclick=()=>{if(calIsEsp())espCmd("mount90");else post({op:"calib",act:"pose",which:"mount90"})};
+$("cal_zero_pose").onclick=()=>{if(calIsEsp())espCmd("home0");else post({op:"calib",act:"pose",which:"zero"})};
+$("cal_mid1500").onclick=()=>{if(calIsEsp())espCmd("mid1500");else post({op:"calib",act:"pose",which:"mid1500"})};
+$("cal_release").onclick=()=>{if(calIsEsp())espCmd("release");else post({op:"calib",act:"exit"})};
+$("cal_setzero_all").onclick=()=>{if(calIsEsp())espCmd("zero");else post({op:"calib",act:"set_zero_here",j:-1})};
+$("cal_save").onclick=()=>{post({op:"calib",act:"save"});if(calIsEsp())espCmd("save")};
+$("cal_scan").onclick=()=>espCmd("scan");
+$("cal_exit").onclick=()=>{if(calIsEsp())espCmd("stand");else post({op:"calib",act:"exit"});document.querySelector('[data-tab="ctrl"]').click()};
+$("cal_reset_cfg").onclick=()=>post({op:"calib",act:"reset_cfg"});
+$("cal_copy").onclick=()=>{navigator.clipboard.writeText($("cal_code").value);$("cal_msg").textContent="Đã sao chép toàn bộ lệnh calib!"};
+$("esp_ping").onclick=async()=>{try{const r=await (await fetch(espBase()+"/api/status")).json();$("esp_stat").textContent="OK ("+(r.st||r.state||"online")+")";if(r.c||r.counts)espCounts=r.c||r.counts;$("cal_msg").textContent="Đã kết nối ESP32 Wi-Fi! ("+(r.sv??0)+"/12 servo, "+(r.v||0).toFixed(2)+" V)"}catch(e){$("esp_stat").textContent="Mất kết nối";$("cal_msg").textContent="Không thấy ESP32 ở "+espBase()}};
+$("cal_push_esp").onclick=async()=>{const cmds=$("cal_code").value.split("\n").map(s=>s.trim()).filter(Boolean);for(const c of cmds){await espCmd(c);await new Promise(r=>setTimeout(r,80))}$("cal_msg").textContent="Đã gửi xong "+cmds.length+" lệnh calib xuống STM32!"};
 
 /* ---- charts ---- */
 const SPAN=8,hover={};

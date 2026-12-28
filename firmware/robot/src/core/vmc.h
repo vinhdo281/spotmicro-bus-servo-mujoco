@@ -23,22 +23,43 @@ constexpr float HIP_X[4] = {0.10306f, 0.10296f, -0.10294f, -0.10279f};   // truc
 constexpr float HIP_Z[4] = {-0.00363f, -0.00383f, -0.00363f, -0.00363f};
 constexpr float FOOT_Y[4] = {0.09975f, -0.10010f, 0.09975f, -0.09995f};
 
-// ---- bo dieu khien ----
-constexpr float KP = 0.25f;          // phan bu tuc thoi
-constexpr float KI = 3.0f;           // 1/s
-constexpr float KD = 0.025f;         // s, giam chan tu con quay
-constexpr float GRAV_TAU = 0.08f;    // s, loc thong thap trong luc (nhieu cam bien khong duoc toi servo)
-constexpr float GYRO_TAU = 0.05f;    // s, loc con quay cho thanh phan D
-constexpr float Z_MAX = 0.035f;      // m, doi chieu dai toi da moi chan (doc 10 do ca roll lan pitch)
+// ---- bo dieu khien (dong bo voi isaac_rl/vmc.py) ----
+constexpr float KP = 0.35f;          // phan bu tuc thoi (che do em)
+constexpr float KI = 3.2f;           // 1/s
+constexpr float KD = 0.035f;         // s, giam chan tu con quay (che do em)
+constexpr float KP_BOOST = 0.75f;    // tang do cung khi bi xo manh / nghieng lon
+constexpr float KD_BOOST = 0.085f;   // tang giam chan khi bi xo manh
+constexpr float GRAV_TAU = 0.07f;    // s, loc thong thap trong luc (che do em)
+constexpr float GYRO_TAU = 0.045f;   // s, loc con quay (che do em)
+constexpr float GRAV_FAST = 0.015f;  // s, nhanh phan xa nhanh khi bi day
+constexpr float GYRO_FAST = 0.012f;  // s, nhanh phan xa gyro
+constexpr float Z_MAX = 0.048f;      // m, du bu doc kep 10+10 do va chong day 25 N
+constexpr float DX_KP = -0.15f;      // m / g_x: bu mo-men doc khi bi day nguoc
+constexpr float DX_KD = -0.035f;     // m*s
+constexpr float DX_MAX = 0.032f;     // m
+constexpr float REACH_MAX = 0.212f;  // m, chong duoi thang goi gay rung
 constexpr float KNEE_LO = -1.10f, KNEE_HI = 1.50f;
 constexpr float HIP_LO = -2.20f, HIP_HI = 2.20f;
 // giao / nhan voi mang di bo
-constexpr float ENTER_STILL_S = 0.8f;   // s lenh 0 + dung thang truoc khi VMC nhan
+constexpr float ENTER_STILL_S = 0.35f;  // s lenh 0 + dung thang truoc khi VMC nhan
 constexpr float ENTER_TILT = 0.30f;     // |g_xy| (~17.5 do) toi da de nhan (doc 10 do: mang dung nghieng toi ~14 do)
 constexpr float ENTER_RATE = 1.5f;      // rad/s roll/pitch toi da de nhan (tren doc mang van nhun buoc)
 constexpr float FEET_SPREAD = 0.012f;   // m, chi nhan khi 4 chan lenh deu cham dat (do cao chenh duoi muc nay)
 constexpr float EXIT_TILT = 0.42f;      // |g_xy| (~25 do): qua xa, tra lai mang (no buoc duoc)
 constexpr float EXIT_RATE = 2.0f;       // rad/s: bi xo manh, tra lai mang
+constexpr float TURN_WZ = 0.05f;        // rad/s: nguong mo khop vai khi xoay yaw
+
+// ---- quy dao trot mem (dung cung mang walk_natural_v2, khop 100% isaac_rl/vmc.py) ----
+constexpr float TROT_T = 0.62f;
+constexpr float TROT_DUTY = 0.56f;
+constexpr float TROT_LIFT = 0.045f;
+constexpr float TROT_LIFT_LAT = 0.034f;
+constexpr float TROT_X_OFF = -0.016f;
+constexpr float TROT_RES_SCALE[3] = {0.20f, 0.32f, 0.36f};
+
+// ---- VMC 2 truc Pitch + Roll KHI DI (WalkVmc, dung cho walk_natural_v2 tren doc) ----
+constexpr float WV_TAU = 0.14f, WV_KI = 2.4f, WV_KP = 0.18f, WV_KD = 0.015f;
+constexpr float WV_ZMAX = 0.032f, WV_DEAD = 0.020f, WV_DX_K = 0.05f;
 
 inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
@@ -215,48 +236,206 @@ inline bool vmcMayStart(const float tgt[12], float D, const FeetWatch &w, float 
   return w.ranges(rMin, rMax) && rMax < STILL_RANGE;
 }
 
+struct WalkVmc {
+  float gxf = 0, gyf = 0, wxf = 0, wyf = 0;
+  float ip = 0, ir = 0, Dp = 0, Dr = 0, Dx = 0;
+
+  void reset(float dp = 0, float dr = 0, float gx = 0, float gy = 0) {
+    gxf = gx; gyf = gy; wxf = wyf = 0;
+    ip = Dp = dp; ir = Dr = dr; Dx = 0;
+  }
+
+  void step(const float g[3], const float w[3], bool active, float dt) {
+    float a = dt / (WV_TAU + dt), aw = dt / (0.06f + dt);
+    gxf += a * (g[0] - gxf); gyf += a * (g[1] - gyf);
+    wxf += aw * (w[0] - wxf); wyf += aw * (w[1] - wyf);
+    if (active) {
+      auto dead = [](float v, float d) { return fabsf(v) <= d ? 0.0f : v - (v > 0 ? d : -d); };
+      float ep = -dead(gxf, WV_DEAD) * 0.103f;
+      float er = -dead(gyf, WV_DEAD) * 0.100f;
+      float dep = -wyf * 0.103f, der = wxf * 0.100f;
+      ip = clampf(ip + WV_KI * ep * dt, -WV_ZMAX, WV_ZMAX);
+      ir = clampf(ir + WV_KI * er * dt, -WV_ZMAX, WV_ZMAX);
+      if (fabsf(gxf) < WV_DEAD) ip *= clampf(1.0f - dt / 1.5f, 0.0f, 1.0f);
+      if (fabsf(gyf) < WV_DEAD) ir *= clampf(1.0f - dt / 1.5f, 0.0f, 1.0f);
+      Dp = clampf(ip + WV_KP * ep + WV_KD * dep, -WV_ZMAX, WV_ZMAX);
+      Dr = clampf(ir + WV_KP * er + WV_KD * der, -WV_ZMAX, WV_ZMAX);
+      Dx = clampf(-WV_DX_K * (ip / 0.103f), -0.022f, 0.022f);
+    } else {
+      float k = clampf(1.0f - dt / WL_LEAK, 0.0f, 1.0f);
+      ip *= k; ir *= k; Dp *= k; Dr *= k; Dx *= k;
+    }
+  }
+};
+
+inline void walkVmcApply(float tgt[12], float Dp, float Dr, float Dx) {
+  if (fabsf(Dp) < 1e-6f && fabsf(Dr) < 1e-6f && fabsf(Dx) < 1e-6f) return;
+  for (int i = 0; i < 4; i++) {
+    float x, z, h0, k0, h1, k1;
+    fk(tgt[3 * i + 1], tgt[3 * i + 2], x, z);
+    float dz = clampf(Dp * (HIP_X[i] / 0.103f) + Dr * (FOOT_Y[i] / 0.100f), -0.045f, 0.045f);
+    float x1 = x + Dx, z1 = z + dz;
+    float r = sqrtf(x1 * x1 + z1 * z1);
+    if (r > REACH_MAX) { float sc = REACH_MAX / r; x1 *= sc; z1 *= sc; }
+    ik(x, z, h0, k0);
+    ik(x1, z1, h1, k1);
+    tgt[3 * i + 1] = clampf(tgt[3 * i + 1] + atan2f(sinf(h1 - h0), cosf(h1 - h0)), HIP_LO, HIP_HI);
+    tgt[3 * i + 2] = clampf(tgt[3 * i + 2] + (k1 - k0), KNEE_LO, KNEE_HI);
+  }
+}
+
+inline void trotRef(float phase, float vx, float vy, float wz, float amp, float out[12], float diffWz = 0.0f) {
+  for (int j = 0; j < 12; j++) out[j] = 0.0f;
+  if (amp <= 1e-4f || (fabsf(vx) < 0.015f && fabsf(vy) < 0.015f && fabsf(wz) < TURN_WZ)) return;
+  float xn, zn;
+  fk(0.0f, 0.0f, xn, zn);
+  float sw = 1.0f - TROT_DUTY;
+  float sx = 0.0f;
+  if (fabsf(vx) >= 0.015f) {
+    float s0 = 0.5f * vx * TROT_DUTY * TROT_T * 1.45f;
+    float ms = 0.030f * clampf(fabsf(vx) / 0.12f, 0.0f, 1.0f);
+    sx = (vx >= 0 ? 1.0f : -1.0f) * (fabsf(s0) > ms ? fabsf(s0) : ms);
+  }
+  sx = clampf(sx, -0.068f, 0.068f) * amp;
+  float shYaw = fabsf(wz) >= TURN_WZ ? clampf(wz * 0.5f * TROT_DUTY * TROT_T * 1.25f, -0.24f, 0.24f) * amp : 0.0f;
+  float shLat = 0.0f;
+  if (fabsf(vy) >= 0.015f) {
+    float s0 = 0.5f * vy * TROT_DUTY * TROT_T * 2.15f;
+    float ms = 0.012f * clampf(fabsf(vy) / 0.08f, 0.0f, 1.0f);
+    float sy = (vy >= 0 ? 1.0f : -1.0f) * (fabsf(s0) > ms ? fabsf(s0) : ms);
+    shLat = clampf(sy / (fabsf(zn) > 0.12f ? fabsf(zn) : 0.12f), -0.22f, 0.22f) * amp;
+  }
+  bool pureLat = fabsf(vy) >= 0.015f && fabsf(vx) < 0.015f && fabsf(wz) < TURN_WZ;
+  float lift = (pureLat ? TROT_LIFT_LAT : TROT_LIFT) * amp;
+  float xOff = TROT_X_OFF * amp;
+  float dsx = (fabsf(vx) >= 0.015f && fabsf(vy) < 0.015f && fabsf(wz) < TURN_WZ) ? clampf(0.026f * diffWz, -0.020f, 0.020f) * amp : 0.0f;
+  for (int i = 0; i < 4; i++) {
+    float p = phase - ((i == 0 || i == 3) ? 0.0f : 0.5f);
+    while (p < 0.0f) p += 1.0f;
+    while (p >= 1.0f) p -= 1.0f;
+    float shDir = clampf((i < 2 ? 1.0f : -1.0f) * shYaw + shLat, -0.26f, 0.26f);
+    float sxI = clampf(sx + ((i == 1 || i == 3) ? dsx : -dsx), -0.072f, 0.072f);
+    float dx, up, shI;
+    if (p < sw) {
+      float s = p / sw, sm = s * s * (3.0f - 2.0f * s);
+      dx = -sxI + 2.0f * sxI * sm;
+      float sn = sinf(3.14159265f * s);
+      up = lift * sn * sqrtf(sn > 0.0f ? sn : 0.0f);
+      shI = -shDir + 2.0f * shDir * sm;
+    } else {
+      float s = (p - sw) / TROT_DUTY;
+      dx = sxI - 2.0f * sxI * s;
+      up = 0.0f;
+      shI = shDir - 2.0f * shDir * s;
+    }
+    float cs = cosf(shI);
+    float zComp = fabsf(zn) * (1.0f / (cs > 0.85f ? cs : 0.85f) - 1.0f);
+    float qh, qk;
+    ik(xn + dx + xOff, zn + up - zComp, qh, qk);
+    out[3 * i] = shI;
+    out[3 * i + 1] = clampf(qh, HIP_LO, HIP_HI);
+    out[3 * i + 2] = clampf(qk, KNEE_LO, KNEE_HI);
+  }
+}
+
 struct StandVmc {
   float qSh[4] = {0}, x0[4] = {0}, z0[4] = {0}, levX[4] = {0};
   float integ[4] = {0}, dz[4] = {0};
   float wf[3] = {0, 0, 0}, gf[3] = {0, 0, -1};
+  float wfFast[3] = {0, 0, 0}, gfFast[3] = {0, 0, -1};
+  float dxCom = 0;
 
-  // nhan tu target servo hien tai: ban chan giu nguyen cho dang lenh
+  // nhan tu target servo hien tai: tach phan chenh do doc sang integ de home() khong danh nguoc lai
   void start(const float tgt[12], const float g[3]) {
+    float zMean = 0;
     for (int i = 0; i < 4; i++) {
       qSh[i] = tgt[3 * i];
       fk(tgt[3 * i + 1], tgt[3 * i + 2], x0[i], z0[i]);
       levX[i] = HIP_X[i] + x0[i];
-      integ[i] = dz[i] = 0;
+      zMean += 0.25f * z0[i];
     }
-    for (int k = 0; k < 3; k++) { wf[k] = 0; gf[k] = g[k]; }
+    float mi = 0;
+    for (int i = 0; i < 4; i++) {
+      integ[i] = clampf(z0[i] - zMean, -Z_MAX * 0.9f, Z_MAX * 0.9f);
+      mi += 0.25f * integ[i];
+      z0[i] = zMean;
+    }
+    for (int i = 0; i < 4; i++) { integ[i] -= mi; dz[i] = integ[i]; }
+    for (int k = 0; k < 3; k++) { wf[k] = wfFast[k] = 0; gf[k] = gfFast[k] = g[k]; }
+    dxCom = 0;
   }
 
-  // mot nhip -> 12 goc khop
-  void step(const float g[3], const float w[3], float dt, float out[12]) {
+  void home(float dt, float tauSh = 0.14f, float tauPos = 0.35f) {
+    float xn, zn;
+    fk(0.0f, 0.0f, xn, zn);
+    float aSh = dt / (tauSh + dt), aPos = dt / (tauPos + dt);
+    for (int i = 0; i < 4; i++) {
+      qSh[i] += aSh * (0.0f - qSh[i]);
+      x0[i] += aPos * (xn - x0[i]);
+      z0[i] += aPos * (zn - z0[i]);
+      levX[i] = HIP_X[i] + x0[i];
+    }
+  }
+
+  // mot nhip -> 12 goc khop (hai che do: em khi tinh, phan xa nhanh khi bi day manh)
+  void step(const float g[3], const float w[3], float dt, float out[12], bool doHome = true) {
     float aw = dt / (GYRO_TAU + dt), ag = dt / (GRAV_TAU + dt);
+    float awf = dt / (GYRO_FAST + dt), agf = dt / (GRAV_FAST + dt);
     for (int k = 0; k < 3; k++) {
       wf[k] += aw * (w[k] - wf[k]);
       gf[k] += ag * (g[k] - gf[k]);
+      wfFast[k] += awf * (w[k] - wfFast[k]);
+      gfFast[k] += agf * (g[k] - gfFast[k]);
     }
-    float dgx = -(wf[1] * gf[2] - wf[2] * gf[1]);
-    float dgy = -(wf[2] * gf[0] - wf[0] * gf[2]);
+    float tiltF = sqrtf(gfFast[0] * gfFast[0] + gfFast[1] * gfFast[1]);
+    float rateF = sqrtf(wfFast[0] * wfFast[0] + wfFast[1] * wfFast[1]);
+    float ut = clampf((tiltF - 0.055f) / 0.13f, 0.0f, 1.0f);
+    float uw = clampf((rateF - 0.32f) / 0.95f, 0.0f, 1.0f);
+    float urg = ut > uw ? ut : uw;
+    if (doHome && urg < 0.25f) home(dt, 0.14f, 0.35f + 1.2f * urg);
+
+    float gu[3], wu[3];
+    for (int k = 0; k < 3; k++) {
+      gu[k] = gf[k] + urg * (gfFast[k] - gf[k]);
+      wu[k] = wf[k] + urg * (wfFast[k] - wf[k]);
+    }
+    float dgx = -(wu[1] * gu[2] - wu[2] * gu[1]);
+    float dgy = -(wu[2] * gu[0] - wu[0] * gu[2]);
+    float kiEff = KI * clampf(1.0f - 0.85f * urg, 0.15f, 1.0f);
+    float kpEff = KP + KP_BOOST * urg, kdEff = KD + KD_BOOST * urg;
     float e[4], de[4], mi = 0;
     for (int i = 0; i < 4; i++) {
-      e[i] = -(gf[0] * levX[i] + gf[1] * FOOT_Y[i]);
+      e[i] = -(gu[0] * levX[i] + gu[1] * FOOT_Y[i]);
       de[i] = -(dgx * levX[i] + dgy * FOOT_Y[i]);
-      integ[i] = clampf(integ[i] + KI * e[i] * dt, -Z_MAX, Z_MAX);
+      integ[i] = clampf(integ[i] + kiEff * e[i] * dt, -Z_MAX * 0.9f, Z_MAX * 0.9f);
       mi += 0.25f * integ[i];
     }
     float d[4], md = 0;
     for (int i = 0; i < 4; i++) {
       integ[i] -= mi;
-      d[i] = integ[i] + KP * e[i] + KD * de[i];
+      d[i] = integ[i] + kpEff * e[i] + kdEff * de[i];
       md += 0.25f * d[i];
     }
+    float dxRaw = urg * (DX_KP * gu[0] + DX_KD * dgx);
+    float dxTgt = clampf(gu[0] < 0.0f ? dxRaw : 0.35f * dxRaw, -DX_MAX, DX_MAX);
+    float tauX = fabsf(dxTgt) > fabsf(dxCom) ? 0.025f : 0.25f;
+    dxCom += dt / (tauX + dt) * (dxTgt - dxCom);
+
+    float liftAll = 0.0f;
     for (int i = 0; i < 4; i++) {
       dz[i] = clampf(d[i] - md, -Z_MAX, Z_MAX);
+      float xf = x0[i] + dxCom;
+      float r2 = REACH_MAX * REACH_MAX - xf * xf;
+      float low = -sqrtf(r2 > 1e-4f ? r2 : 1e-4f);
+      float need = low - (z0[i] + dz[i]);
+      if (need > liftAll) liftAll = need;
+    }
+    for (int i = 0; i < 4; i++) {
+      float zf = z0[i] + dz[i] + liftAll;
+      if (zf > -0.085f) zf = -0.085f;
+      dz[i] = zf - z0[i];
       float qh, qk;
-      ik(x0[i], z0[i] + dz[i], qh, qk);
+      ik(x0[i] + dxCom, zf, qh, qk);
       out[3 * i] = qSh[i];
       out[3 * i + 1] = clampf(qh, HIP_LO, HIP_HI);
       out[3 * i + 2] = clampf(qk, KNEE_LO, KNEE_HI);

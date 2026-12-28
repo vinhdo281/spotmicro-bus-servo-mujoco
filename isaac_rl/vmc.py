@@ -38,21 +38,30 @@ PSI_B = math.atan2(L2[1], L2[0])
 D0 = PSI_A - PSI_B             # angle from L1 to L2 at knee = 0 (about -1.527 rad)
 
 # ---- controller ----
-KP = 0.25         # immediate share of the levelling move
-KI = 3.0          # 1/s: integral time constant ~0.33 s
-KD = 0.025        # s: damping from the gyro
-GRAV_TAU = 0.08   # s: low-pass on gravity for the P term (sensor noise must not reach the servos)
-GYRO_TAU = 0.05   # s: gyro low-pass for the damping term
-Z_MAX = 0.035     # m: max leg-length change per leg (levels a 10 deg slope in pitch and roll at once)
+KP = 0.35         # immediate share of the levelling move (calm regime)
+KI = 3.2          # 1/s: integral time constant ~0.31 s
+KD = 0.035        # s: damping from the gyro (calm regime)
+KP_BOOST = 0.75   # extra proportional gain during high-tilt / high-rate impulses
+KD_BOOST = 0.085  # extra derivative damping during impulses
+GRAV_TAU = 0.07   # s: low-pass on gravity for calm regime (keeps resting noise off servos)
+GYRO_TAU = 0.045  # s: gyro low-pass for calm regime
+GRAV_FAST = 0.015 # s: fast gravity filter for impulse response
+GYRO_FAST = 0.012 # s: fast gyro filter for impulse response
+Z_MAX = 0.048     # m: max leg-length change per leg (levels compound 10+10 deg slopes & strong pushes)
+CROUCH_MAX = 0.000    # m: kept 0 (unloading stance feet during impulses lowers restoring ground force)
+DX_KP = -0.15         # m per unit g_x: sagittal counter-torque on nose-up pitch impulses
+DX_KD = -0.035        # m*s: sagittal velocity damping on pitch impulses
+DX_MAX = 0.032        # m: max sagittal foot compliance
 KNEE_LO, KNEE_HI = -1.10, 1.50
 HIP_LO, HIP_HI = -2.20, 2.20
 # hand-over with the walking policy
-ENTER_STILL_S = 0.8     # s of zero command and upright before VMC may take over
+ENTER_STILL_S = 0.35    # s of zero command and upright before VMC may take over (avoids crouching idle drift)
 ENTER_TILT = 0.30       # |g_xy| (~17.5 deg) max to take over (the policy stands up to ~14 deg tilted on a 10 deg slope)
 ENTER_RATE = 1.5        # rad/s max roll/pitch rate to take over (on a slope the flat-trained policy keeps stepping)
 FEET_SPREAD = 0.012     # m: take over only at a moment all 4 commanded feet are down (heights within this band)
 EXIT_TILT = 0.42        # |g_xy| (~25 deg): too far, give it back to the policy (it can step)
 EXIT_RATE = 2.0         # rad/s roll/pitch rate: hit hard, give it back
+STAND4_MAX_TILT = 0.72  # |g_xy| (~46 deg): in stand4 (no stepping policy), keep fighting pushes up to here
 
 
 # ---- all four feet on the ground (user request 2026-12-24) ----
@@ -61,12 +70,13 @@ EXIT_RATE = 2.0         # rad/s roll/pitch rate: hit hard, give it back
 # diagonal up, the other down. The bus servos report their angle but no load; a loaded leg gives way, so commanded minus
 # measured angle -> foot force up to the unknown servo stiffness, which cancels in the share of each leg.
 WARP = (1.0, -1.0, -1.0, 1.0)   # FL FR RL RR
-WARP_K = 0.012      # m/s per unit of diagonal imbalance (share FL + RR - FR - RL, -1..1)
-WARP_FAST = 0.030   # m/s while a foot is in the air
-WARP_AIR = 0.05     # a foot with less than this share of the load is in the air
-WARP_DEAD = 0.12    # no correction below this imbalance (no hunting on servo dead band / friction)
-WARP_MAX = 0.030    # m
-LOAD_TAU = 0.10     # s: low-pass on the load shares
+WARP_K = 0.016      # m/s per unit of diagonal imbalance (share FL + RR - FR - RL, -1..1)
+WARP_FAST = 0.045   # m/s while a foot is in the air
+WARP_AIR = 0.06     # a foot with less than this share of the load is in the air
+WARP_DEAD = 0.08    # no correction below this imbalance (no hunting on servo dead band / friction)
+WARP_MAX = 0.038    # m
+WARP_LEAK = 5.0     # s: gentle warp relaxation on balanced flat ground so it never latches permanently
+LOAD_TAU = 0.08     # s: low-pass on the load shares
 # Close to a straight leg (0.233 m) 1 mm of foot height is several degrees of knee, so sensor noise shook the knee of a
 # leg reaching down over an edge (1 deg rms). No leg is stretched beyond this; the whole body comes down instead.
 REACH_MAX = 0.212   # m, hip axis to foot centre
@@ -168,6 +178,90 @@ class WalkLevel:
         return self.D
 
 
+# ---- 2-axis Pitch + Roll VMC levelling WHILE WALKING (WalkVmc, used for natural trot on slopes/uneven terrain) ----
+WV_TAU = 0.14       # s: low-pass on g_x, g_y (filters out 1.6 Hz trot body rock)
+WV_KI = 2.4         # 1/s: integral gain for pitch & roll levelling
+WV_KP = 0.18        # immediate share
+WV_KD = 0.015       # s: gyro damping
+WV_ZMAX = 0.032     # m: max leg-length offset per axis (handles >12 deg pitch & roll slopes)
+WV_DEAD = 0.020     # |g_x| or |g_y| below ~1.1 deg: zero trim on flat ground
+WV_DX_K = 0.05      # m per rad pitch offset: gentle uphill CoM shift without saturating rear leg REACH_MAX on 10 deg climbs
+WV_SIGN_P = tuple(x / 0.103 for x in HIP_X)     # ~ +1 front, -1 rear
+WV_SIGN_R = tuple(y / 0.100 for y in FOOT_Y)    # ~ +1 left, -1 right
+
+
+def walk_vmc_targets(tgt12, Dp: float, Dr: float, Dx: float = 0.0):
+    """Apply 2-axis (pitch + roll) leg-length offsets and optional sagittal CoM shift via IK delta (shoulders untouched)."""
+    out = np.array(tgt12, dtype=float).copy()
+    if abs(Dp) < 1e-6 and abs(Dr) < 1e-6 and abs(Dx) < 1e-6:
+        return out
+    for i in range(4):
+        qh, qk = float(out[3 * i + 1]), float(out[3 * i + 2])
+        x, z = fk(qh, qk)
+        dz_i = min(max(Dp * WV_SIGN_P[i] + Dr * WV_SIGN_R[i], -0.045), 0.045)
+        x1 = x + Dx
+        z1 = z + dz_i
+        # Keep foot within REACH_MAX so knee never straightens to singularity on steep slopes
+        r = math.hypot(x1, z1)
+        if r > REACH_MAX:
+            sc = REACH_MAX / r
+            x1, z1 = x1 * sc, z1 * sc
+        h0, k0 = ik(x, z)
+        h1, k1 = ik(x1, z1)
+        out[3 * i + 1] = min(max(qh + math.atan2(math.sin(h1 - h0), math.cos(h1 - h0)), HIP_LO), HIP_HI)
+        out[3 * i + 2] = min(max(qk + (k1 - k0), KNEE_LO), KNEE_HI)
+    return out
+
+
+class WalkVmc:
+    """2-axis (pitch + roll) VMC posture trim while walking 4-legged; dormant on flat ground, levels body on slopes."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self, Dp: float = 0.0, Dr: float = 0.0, gx: float = 0.0, gy: float = 0.0):
+        self.gxf, self.gyf = float(gx), float(gy)
+        self.wxf, self.wyf = 0.0, 0.0
+        self.ip, self.ir = float(Dp), float(Dr)
+        self.Dp, self.Dr, self.Dx = float(Dp), float(Dr), 0.0
+
+    def step(self, g, w, active: bool, dt: float):
+        """-> (Dp, Dr, Dx) [m]"""
+        a = dt / (WV_TAU + dt)
+        self.gxf += a * (float(g[0]) - self.gxf)
+        self.gyf += a * (float(g[1]) - self.gyf)
+        aw = dt / (0.06 + dt)
+        self.wxf += aw * (float(w[0]) - self.wxf)
+        self.wyf += aw * (float(w[1]) - self.wyf)
+        if active:
+            gx_e = self.gxf - math.copysign(min(abs(self.gxf), WV_DEAD), self.gxf)
+            gy_e = self.gyf - math.copysign(min(abs(self.gyf), WV_DEAD), self.gyf)
+            ep = -gx_e * 0.103
+            er = -gy_e * 0.100
+            # gyro damping: dg_x ~ -wy*gz = +wy, dg_y ~ +wx*gz = -wx
+            dep = -self.wyf * 0.103
+            der = self.wxf * 0.100
+            self.ip = min(max(self.ip + WV_KI * ep * dt, -WV_ZMAX), WV_ZMAX)
+            self.ir = min(max(self.ir + WV_KI * er * dt, -WV_ZMAX), WV_ZMAX)
+            # Gentle leak back to 0 when truly flat
+            if abs(self.gxf) < WV_DEAD:
+                self.ip *= max(0.0, 1.0 - dt / 1.5)
+            if abs(self.gyf) < WV_DEAD:
+                self.ir *= max(0.0, 1.0 - dt / 1.5)
+            self.Dp = min(max(self.ip + WV_KP * ep + WV_KD * dep, -WV_ZMAX), WV_ZMAX)
+            self.Dr = min(max(self.ir + WV_KP * er + WV_KD * der, -WV_ZMAX), WV_ZMAX)
+            # Shift CoM slightly uphill: uphill gives g_x < 0 -> ip > 0 -> shift feet slightly BACK (Dx < 0) so torso leans uphill
+            self.Dx = min(max(-WV_DX_K * (self.ip / 0.103), -0.022), 0.022)
+        else:
+            k = max(0.0, 1.0 - dt / WL_LEAK)
+            self.ip *= k
+            self.ir *= k
+            self.Dp *= k
+            self.Dr *= k
+            self.Dx *= k
+        return self.Dp, self.Dr, self.Dx
+
+
 def feet_down(tgt12, D: float = 0.0, slack: float = 0.0) -> bool:
     """All 4 commanded feet at about the same height under the body (no leg in swing), within FEET_SPREAD + slack."""
     # D: the walking layer's left / right offset is part of the targets on a side slope, not a lifted foot
@@ -228,6 +322,148 @@ YAW_NEAR = 0.004            # m: a foot this close to the standing pose does not
 # 6. Lying down: feet drawn in under the raised knees until the belly carries the robot (servos at ~7 % of their limit).
 LIE_X, LIE_Z = -0.060, -0.015           # m: foot centre relative to the hip when lying
 LIE_T = 2.2                             # s for the way down, and up
+# 7. Natural high-lift long-stride diagonal trot reference (used as base trajectory for walk_natural_v1/v2 residual RL).
+TROT_T = 0.62               # s: calm ~1.61 Hz trot cadence
+TROT_DUTY = 0.56            # share of cycle each foot is in stance (6% double-support overlap -> silky smooth)
+TROT_LIFT = 0.045           # m: high 45 mm cycloidal foot clearance for forward/turn
+TROT_LIFT_LAT = 0.034       # m: smooth 34 mm clearance for sideways strafing
+TROT_X_OFF = -0.016         # m: slight rear shift under CoM (~5 deg, preserves upright q=0 Spot silhouette)
+TROT_RES_SCALE = (0.20, 0.32, 0.36) * 4
+
+
+def trot_ref(phase: float, vx: float, wz: float, amp: float = 1.0, vy: float = 0.0, diff_wz: float = 0.0) -> np.ndarray:
+    """Analytical smooth high-lift diagonal trot reference around q = 0.
+    Shoulders stay locked at 0 (90 deg) when standing or walking straight, and swing smoothly for yaw (wz) or sideways (vy).
+    Optional diff_wz applies locked-shoulder differential stride steering (+ right legs, - left legs) during straight walk."""
+    xn, zn = fk(0.0, 0.0)
+    if amp <= 1e-4 or (abs(vx) < 0.015 and abs(vy) < 0.015 and abs(wz) < TURN_WZ):
+        return np.zeros(12, dtype=np.float64)
+    sw = 1.0 - TROT_DUTY
+    if abs(vx) >= 0.015:
+        sx = 0.5 * vx * TROT_DUTY * TROT_T * 1.45
+        min_sx = 0.030 * min(1.0, abs(vx) / 0.12)
+        sx = math.copysign(max(abs(sx), min_sx), vx)
+    else:
+        sx = 0.0
+    sx = float(np.clip(sx, -0.068, 0.068)) * amp
+    sh_yaw = float(np.clip(wz * 0.5 * TROT_DUTY * TROT_T * 1.25, -0.24, 0.24)) * amp if abs(wz) >= TURN_WZ else 0.0
+    if abs(vy) >= 0.015:
+        # Smooth lateral shoulder half-stride (sh > 0 shifts all 4 feet +y left by ~|zn|*sh)
+        sy_m = 0.5 * vy * TROT_DUTY * TROT_T * 2.15
+        min_sy = 0.012 * min(1.0, abs(vy) / 0.08)
+        sy_m = math.copysign(max(abs(sy_m), min_sy), vy)
+        sh_lat = float(np.clip(sy_m / max(abs(zn), 0.12), -0.22, 0.22)) * amp
+    else:
+        sh_lat = 0.0
+    pure_lat = abs(vy) >= 0.015 and abs(vx) < 0.015 and abs(wz) < TURN_WZ
+    lift = (TROT_LIFT_LAT if pure_lat else TROT_LIFT) * amp
+    x_off = TROT_X_OFF * amp
+    dsx = float(np.clip(0.026 * diff_wz, -0.020, 0.020)) * amp if (abs(vx) >= 0.015 and abs(vy) < 0.015 and abs(wz) < TURN_WZ) else 0.0
+    out = np.zeros(12, dtype=np.float64)
+    for i in range(4):
+        p = (phase - (0.0 if i in (0, 3) else 0.5)) % 1.0
+        sh_dir = float(np.clip((1.0 if i < 2 else -1.0) * sh_yaw + sh_lat, -0.26, 0.26))
+        sx_i = float(np.clip(sx + (dsx if i in (1, 3) else -dsx), -0.072, 0.072))
+        if p < sw:
+            s = p / sw
+            sm = s * s * (3.0 - 2.0 * s)
+            dx = -sx_i + 2.0 * sx_i * sm
+            up = lift * (math.sin(math.pi * s) ** 1.5)
+            sh_i = -sh_dir + 2.0 * sh_dir * sm
+        else:
+            s = (p - sw) / TROT_DUTY
+            dx = sx_i - 2.0 * sx_i * s
+            up = 0.0
+            sh_i = sh_dir - 2.0 * sh_dir * s
+        z_comp = abs(zn) * (1.0 / max(math.cos(sh_i), 0.85) - 1.0)
+        qh, qk = ik(xn + dx + x_off, zn + up - z_comp)
+        out[3 * i] = sh_i
+        out[3 * i + 1] = min(max(qh, HIP_LO), HIP_HI)
+        out[3 * i + 2] = min(max(qk, KNEE_LO), KNEE_HI)
+    return out
+
+
+# 8. VMC-stabilized sideways / diagonal trot gait (StrafeGait, used whenever |vy| >= 0.015 in 4-leg mode).
+STRAFE_T = 0.44             # s: crisp 2.27 Hz lateral trot cadence
+STRAFE_DUTY = 0.58          # share of cycle in stance (keeps body flat with minimal pitch/roll rock)
+STRAFE_LIFT = 0.032         # m: clean 32 mm cycloidal lateral foot clearance
+STRAFE_KLAT = 3.8           # lateral foot-speed gain (compensates rubber-floor lateral slip)
+STRAFE_XOFF = -0.014        # m: slight rearward foot trim under CoM
+STRAFE_SX_COMP = 0.010      # m: small forward stroke countering natural rear-facet backward creep during pure strafe
+
+
+class StrafeGait:
+    """VMC-stabilized sideways / diagonal trot around the canonical q = 0 standing pose.
+    Maintains standing body height via 1/cos(sh) compensation, keeps pitch & roll level via VMC PD+I, and holds
+    heading straight via closed-loop yaw PI while stepping left or right."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.phase = 0.0
+        self.amp = 0.0
+        self.yaw_i = 0.0
+        self.ip = 0.0
+        self.ir = 0.0
+
+    def step(self, vx: float, vy: float, wz: float, yaw_err: float, g, w, dt: float) -> np.ndarray:
+        """-> 12 joint targets [rad]. yaw_err = heading_ref - yaw [rad] when wz == 0."""
+        xn, zn = fk(0.0, 0.0)
+        moving = abs(vy) >= 0.015 or abs(vx) >= 0.015 or abs(wz) >= TURN_WZ
+        self.amp = min(1.0, self.amp + dt / 0.28) if moving else max(0.0, self.amp - dt / 0.28)
+        if self.amp > 0.01:
+            self.phase = (self.phase + dt / STRAFE_T) % 1.0
+        if abs(wz) < TURN_WZ:
+            self.yaw_i = min(max(self.yaw_i + 1.8 * yaw_err * dt, -0.35), 0.35)
+            wz_u = float(np.clip(2.4 * yaw_err + self.yaw_i - 0.15 * float(w[2]), -0.60, 0.60))
+        else:
+            self.yaw_i *= max(0.0, 1.0 - dt / 0.25)
+            wz_u = float(np.clip(wz, -0.80, 0.80))
+
+        # Pitch & roll VMC levelling (handles flat ground AND slopes while strafing)
+        self.ip = min(max(self.ip - 0.18 * float(g[0]) * dt, -0.024), 0.024)
+        self.ir = min(max(self.ir - 0.18 * float(g[1]) * dt, -0.024), 0.024)
+        dz_p = float(np.clip(self.ip - 0.09 * float(g[0]) - 0.020 * float(w[1]), -0.032, 0.032))
+        dz_r = float(np.clip(self.ir - 0.09 * float(g[1]) + 0.020 * float(w[0]), -0.032, 0.032))
+
+        sw = 1.0 - STRAFE_DUTY
+        sh_lat = float(np.clip(0.5 * vy * STRAFE_DUTY * STRAFE_T * STRAFE_KLAT / max(abs(zn), 0.12), -0.26, 0.26)) * self.amp
+        sh_yaw = float(np.clip(wz_u * 0.5 * STRAFE_DUTY * STRAFE_T * 1.8, -0.18, 0.18)) * self.amp
+        sx_cmd = 0.5 * vx * STRAFE_DUTY * STRAFE_T * 1.45 if abs(vx) >= 0.015 else 0.0
+        sx_trim = STRAFE_SX_COMP * min(1.0, abs(vy) / 0.16) if abs(vx) < 0.015 else 0.0
+        sx = float(np.clip(sx_cmd + sx_trim, -0.055, 0.055)) * self.amp
+        lift = STRAFE_LIFT * self.amp
+        x_off = STRAFE_XOFF * self.amp
+
+        out = np.zeros(12, dtype=np.float64)
+        for i in range(4):
+            ph_i = (self.phase - (0.0 if i in (0, 3) else 0.5)) % 1.0
+            sh_d = float(np.clip((1.0 if i < 2 else -1.0) * sh_yaw + sh_lat, -0.30, 0.30))
+            if ph_i < sw:
+                s = ph_i / sw
+                sm = s * s * (3.0 - 2.0 * s)
+                dx = -sx + 2.0 * sx * sm
+                up = lift * (math.sin(math.pi * s) ** 1.5)
+                sh_i = -sh_d + 2.0 * sh_d * sm
+            else:
+                s = (ph_i - sw) / STRAFE_DUTY
+                dx = sx - 2.0 * sx * s
+                up = 0.0
+                sh_i = sh_d - 2.0 * sh_d * s
+            z_comp = abs(zn) * (1.0 / max(math.cos(sh_i), 0.85) - 1.0)
+            dz_vmc = dz_p * (1.0 if i < 2 else -1.0) + dz_r * (1.0 if i in (0, 2) else -1.0)
+            x1 = xn + dx + x_off
+            z1 = zn + up - z_comp + dz_vmc
+            r = math.hypot(x1, z1)
+            if r > REACH_MAX:
+                sc = REACH_MAX / r
+                x1, z1 = x1 * sc, z1 * sc
+            qh, qk = ik(x1, z1)
+            out[3 * i] = sh_i
+            out[3 * i + 1] = min(max(qh, HIP_LO), HIP_HI)
+            out[3 * i + 2] = min(max(qk, KNEE_LO), KNEE_HI)
+        return out
 
 
 def wide_step(w: float, active: bool, dt: float) -> float:
@@ -417,7 +653,11 @@ class StandVmc:
         self.integ = np.zeros(4)
         self.wf = np.zeros(3)
         self.gf = np.array([0.0, 0.0, -1.0])
+        self.wf_fast = np.zeros(3)
+        self.gf_fast = np.array([0.0, 0.0, -1.0])
         self.dz = np.zeros(4)
+        self.crouch = 0.0
+        self.dx_com = 0.0
         self.share, self.warp = np.full(4, 0.25), 0.0
 
     def start(self, tgt12: np.ndarray, g: np.ndarray | None = None):
@@ -427,10 +667,18 @@ class StandVmc:
             x, z = fk(float(tgt12[3 * i + 1]), float(tgt12[3 * i + 2]))
             self.x0[i], self.z0[i] = x, z
             self.lev_x[i] = HIP_X[i] + x
-        self.integ[:] = 0.0
+        z_mean = float(self.z0.mean())
+        self.integ[:] = np.clip(self.z0 - z_mean, -Z_MAX * 0.9, Z_MAX * 0.9)
+        self.integ -= self.integ.mean()
+        self.z0[:] = z_mean
         self.wf[:] = 0.0
-        self.gf = np.array([0.0, 0.0, -1.0]) if g is None else np.asarray(g, float).copy()
-        self.dz[:] = 0.0
+        self.wf_fast[:] = 0.0
+        g0 = np.array([0.0, 0.0, -1.0]) if g is None else np.asarray(g, float).copy()
+        self.gf = g0.copy()
+        self.gf_fast = g0.copy()
+        self.dz[:] = self.integ
+        self.crouch = 0.0
+        self.dx_com = 0.0
         self.share[:], self.warp = 0.25, 0.0
 
     def feel(self, tgt12, q12, dt: float):
@@ -445,29 +693,83 @@ class StandVmc:
         e = float(np.dot(WARP, self.share))
         if abs(e) > WARP_DEAD:              # heavier diagonal up (shorter legs), lighter one down
             k = WARP_FAST if self.share.min() < WARP_AIR else WARP_K
-            self.warp = min(max(self.warp + k * (e - math.copysign(WARP_DEAD, e)) * dt, -WARP_MAX), WARP_MAX)
+            ex = e - math.copysign(WARP_DEAD, e)
+            self.warp = min(max(self.warp + k * ex * dt, -WARP_MAX), WARP_MAX)
+        elif self.share.min() > 0.16 and abs(self.warp) > 1e-4:
+            # Gently relax warp when all 4 feet carry balanced load (prevents stale latch after leaving obstacles)
+            self.warp *= max(0.0, 1.0 - dt / WARP_LEAK)
 
-    def step(self, g: np.ndarray, w: np.ndarray, dt: float, dx=None, up=None) -> np.ndarray:
+    def home(self, dt: float, tau_sh: float = 0.16, tau_pos: float = 0.35):
+        """Smoothly relax shoulders to 0 (90 deg vertical) and feet toward canonical q = 0 standing pose."""
+        xn, zn = fk(0.0, 0.0)
+        a_sh = dt / (tau_sh + dt)
+        a_pos = dt / (tau_pos + dt)
+        self.q_sh += a_sh * (0.0 - self.q_sh)
+        self.x0 += a_pos * (xn - self.x0)
+        self.z0 += a_pos * (zn - self.z0)
+        self.lev_x[:] = np.asarray(HIP_X) + self.x0
+
+    def step(self, g: np.ndarray, w: np.ndarray, dt: float, dx=None, up=None, home: bool = False) -> np.ndarray:
         """One control step -> 12 joint targets. dx, up [m]: foot offsets forward / upward of a stepping gait (YawGait)."""
-        self.wf += dt / (GYRO_TAU + dt) * (np.asarray(w, float) - self.wf)
-        self.gf += dt / (GRAV_TAU + dt) * (np.asarray(g, float) - self.gf)
-        gx, gy, gz = (float(v) for v in self.gf)
-        wx, wy, wz = self.wf
+        g_arr = np.asarray(g, float)
+        w_arr = np.asarray(w, float)
+        self.wf += dt / (GYRO_TAU + dt) * (w_arr - self.wf)
+        self.gf += dt / (GRAV_TAU + dt) * (g_arr - self.gf)
+        self.wf_fast += dt / (GYRO_FAST + dt) * (w_arr - self.wf_fast)
+        self.gf_fast += dt / (GRAV_FAST + dt) * (g_arr - self.gf_fast)
+
+        # Dual-regime urgency: 0 at rest (noise-free), ramps to 1 during impulses / large tilt
+        tilt_f = math.hypot(float(self.gf_fast[0]), float(self.gf_fast[1]))
+        rate_f = math.hypot(float(self.wf_fast[0]), float(self.wf_fast[1]))
+        u_t = min(max((tilt_f - 0.055) / 0.13, 0.0), 1.0)
+        u_w = min(max((rate_f - 0.32) / 0.95, 0.0), 1.0)
+        urg = max(u_t, u_w)
+
+        if home and dx is None and up is None and urg < 0.25:
+            # Relax toward canonical pose only when calm so homing never fights active push recovery
+            self.home(dt, tau_sh=0.14, tau_pos=0.35 + 1.2 * urg)
+
+        # Blend smooth and fast IMU paths according to disturbance urgency
+        g_use = self.gf + urg * (self.gf_fast - self.gf)
+        w_use = self.wf + urg * (self.wf_fast - self.wf)
+        gx, gy, gz = (float(v) for v in g_use)
+        wx, wy, wz = (float(v) for v in w_use)
         dgx = -(wy * gz - wz * gy)
         dgy = -(wz * gx - wx * gz)
         e = -(gx * self.lev_x + gy * self.lev_y)
         de = -(dgx * self.lev_x + dgy * self.lev_y)
-        self.integ = np.clip(self.integ + KI * e * dt, -Z_MAX, Z_MAX)
+
+        # Anti-windup integral: integrate smoothly on slopes, freeze during sharp impulses to prevent rebound overshoot
+        ki_eff = KI * max(0.15, 1.0 - 0.85 * urg)
+        self.integ = np.clip(self.integ + ki_eff * e * dt, -Z_MAX * 0.9, Z_MAX * 0.9)
         self.integ -= self.integ.mean()
-        dz = self.integ + KP * e + KD * de
+
+        kp_eff = KP + KP_BOOST * urg
+        kd_eff = KD + KD_BOOST * urg
+        dz = self.integ + kp_eff * e + kd_eff * de
         dz = np.clip(dz - dz.mean() + self.warp * np.array(WARP), -Z_MAX, Z_MAX)
-        xf = self.x0 if dx is None else self.x0 + dx
+
+        # Dynamic anti-tip crouch: lower CoM on strong disturbances (raises feet in hip frame -> widens stability cone)
+        crouch_tgt = CROUCH_MAX * min(1.0, max(0.0, (urg - 0.10) / 0.70))
+        tau_c = 0.035 if crouch_tgt > self.crouch else 0.35
+        self.crouch += dt / (tau_c + dt) * (crouch_tgt - self.crouch)
+
+        # Sagittal CoM compliance: counter nose-up (backward) pitch impulses without weakening forward brace
+        dx_raw = urg * (DX_KP * gx + DX_KD * dgx)
+        dx_tgt = float(np.clip(dx_raw if gx < 0.0 else 0.35 * dx_raw, -DX_MAX, DX_MAX))
+        tau_x = 0.025 if abs(dx_tgt) > abs(self.dx_com) else 0.25
+        self.dx_com += dt / (tau_x + dt) * (dx_tgt - self.dx_com)
+
+        xf = (self.x0 + self.dx_com) if dx is None else (self.x0 + dx)
         low = [-math.sqrt(max(REACH_MAX ** 2 - float(x) ** 2, 1e-4)) for x in xf]
-        dz = dz + max(0.0, max(low[i] - (self.z0[i] + dz[i]) for i in range(4)))
-        self.dz = dz
+        dz_tot = dz + self.crouch
+        dz_tot = dz_tot + max(0.0, max(low[i] - (self.z0[i] + dz_tot[i]) for i in range(4)))
+        # Never fold feet above belly height
+        dz_tot = np.minimum(dz_tot, np.array([-0.085 - self.z0[i] for i in range(4)]))
+        self.dz = dz_tot
         out = np.zeros(12)
         for i in range(4):
-            qh, qk = ik(xf[i], self.z0[i] + dz[i] + (0.0 if up is None else up[i]))
+            qh, qk = ik(xf[i], self.z0[i] + dz_tot[i] + (0.0 if up is None else up[i]))
             out[3 * i] = self.q_sh[i]
             out[3 * i + 1] = min(max(qh, HIP_LO), HIP_HI)
             out[3 * i + 2] = min(max(qk, KNEE_LO), KNEE_HI)
