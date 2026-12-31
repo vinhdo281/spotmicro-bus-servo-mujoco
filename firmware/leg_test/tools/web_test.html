@@ -51,6 +51,16 @@ pre{background:#0a0e13;border:1px solid var(--line);border-radius:8px;padding:10
 .muted{color:var(--muted);font-size:12px}
 .legend{display:flex;gap:12px;font-size:12px;color:var(--muted);align-items:center}
 .legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px;border-radius:2px}
+.prow{display:grid;grid-template-columns:96px 58px minmax(80px,1fr) auto 76px auto 36px auto;gap:6px;align-items:center;padding:5px 6px;border-radius:6px;border-left:3px solid transparent}
+.prow.pend{border-left-color:var(--warn);background:rgba(245,158,11,.08)}
+.prow.off{opacity:.45}
+.prow input[type=range]{width:100%;min-width:80px}
+.prow input[type=number]{width:76px}
+.prow .now{font-weight:700;font-variant-numeric:tabular-nums}
+.pleg{color:var(--acc);font-weight:600;font-size:13px;margin:8px 0 2px}
+.pcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 22px}
+@media(max-width:1060px){.pcols{grid-template-columns:1fr}}
+@media(max-width:700px){.prow{grid-template-columns:1fr 1fr auto}}
 #tip{position:fixed;display:none;background:#000;border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12px;pointer-events:none;white-space:pre;z-index:20}
 </style>
 </head>
@@ -61,9 +71,60 @@ pre{background:#0a0e13;border:1px solid var(--line);border-radius:8px;padding:10
   <span class="pill" id="mode">RẢNH</span>
   <span class="pill" id="side">—</span>
   <span class="pill" id="volt">--V</span>
+  <label class="pill" id="heatBox" style="cursor:pointer;display:none"><input type="checkbox" id="heatOff"> <span id="heatTxt"></span></label>
   <button id="stop" title="Phím Esc">DỪNG / NHẢ LỰC (Esc)</button>
 </header>
 <div class="banner" id="banner"></div>
+
+<div class="box" style="margin-top:12px">
+  <h2><span>Đặt vị trí từng servo</span><span class="muted" id="pInfo"></span></h2>
+  <div class="row">
+    <span>Thời gian quay <input type="number" id="pMs" min="100" max="4000" step="100" value="1000"> ms</span>
+    <label style="cursor:pointer"><input type="checkbox" id="pLive"> Kéo là quay ngay</label>
+    <button class="pri" id="pSend" disabled>Gửi các servo đã chỉnh</button>
+    <button id="pSync">Lấy lại vị trí thật</button>
+    <button class="wrn" id="pRelease">Nhả lực tất cả</button>
+    <span style="margin-left:auto">Tư thế: <select id="poseSel"></select></span>
+    <button id="poseLoad">Nạp vào bảng</button>
+    <button id="poseSave">Lưu…</button>
+    <button id="poseDel">Xóa</button>
+  </div>
+  <div class="muted">Góc tuyệt đối 0–270° (135° = 1500). Hàng viền vàng: đã chỉnh nhưng chưa gửi. Hàng mờ: chưa thấy servo.</div>
+  <div class="pcols" id="pRows"></div>
+</div>
+
+<div class="box" style="margin-top:12px" id="rearBox">
+  <h2><span>Hai chân sau · chạy song song và bước đi</span><span class="muted" id="rInfo"></span></h2>
+  <div class="grid2" style="margin-top:0">
+    <div>
+      <div class="row"><b>1.</b> Kê robot lên cao. Sờ cả 6 servo. Nếu có con báo nóng mà thực ra nguội: <button class="act" data-cmd="rear cool">Servo đều nguội</button></div>
+      <div class="row"><b>2.</b> Đưa chân về <b>tư thế gập</b> (vai thẳng, đùi chếch trước 45°, cẳng chân gập song song đùi), rồi mở từng nấc:</div>
+      <div class="row"><button class="act grn" onclick="rearGo('rear home')">Về mốc ban đầu</button><button class="act pri" onclick="rearGo('rear hold 33')">Mở 30°</button><button class="act pri" onclick="rearGo('rear hold 100')">Đứng thử</button>
+        <span class="muted">Về mốc: tới nơi thì giữ lực. Mở / Đứng: giữ 6 giây rồi về chỗ cũ</span></div>
+      <div class="row"><b>3.</b> Hai chân giống hệt nhau? <button class="act grn" data-cmd="rear checked">Đúng tư thế</button> <b id="rChk"></b></div>
+      <div class="row muted">Đùi phải (ID 11) mở nhiều / ít hơn đùi trái: <button class="act" data-cmd="rear range 4">Đổi dải ID 11 (<span id="rRange"></span>°)</button></div>
+      <details class="muted"><summary>Lấy lại mốc / đảo chiều</summary>
+        <div class="row" style="margin-top:6px"><button class="act" id="rRef">Lưu tư thế gập hiện tại làm mốc</button><span id="rRefSt"></span></div>
+        <div class="row" id="rDirs"></div></details>
+    </div>
+    <div>
+      <div class="row"><b>4.</b> Chạy bài di chuyển (bàn chân không chạm đất):</div>
+      <div class="row">
+        <label>Bước <input type="number" id="rStep" value="40" min="-60" max="60" step="5"> mm</label>
+        <label>Nhấc <input type="number" id="rLift" value="20" min="5" max="35" step="5"> mm</label>
+        <label>Tần số <input type="number" id="rFreq" value="0.5" min="0.2" max="1.5" step="0.1"> Hz</label>
+        <label>Chu kỳ <input type="number" id="rCyc" value="6" min="2" max="60"></label>
+      </div>
+      <div class="row">
+        <button class="act" data-rear="squat">Nhún song song</button>
+        <button class="act pri" data-rear="par">Bước song song</button>
+        <button class="act grn" data-rear="walk">Bước đi (so le)</button>
+        <button class="act wrn" data-rear="script">Chạy cả kịch bản</button>
+      </div>
+      <div class="muted">Kịch bản (~1 phút): nhún song song → bước song song → giậm tại chỗ → đi tới chậm → đi tới nhanh → đi lùi → gập về chỗ cũ. Vai luôn khóa. Tự nhả lực khi kẹt, quá nóng, mất tín hiệu hoặc bấm Esc.</div>
+    </div>
+  </div>
+</div>
 
 <div class="grid2">
   <div>
@@ -71,8 +132,10 @@ pre{background:#0a0e13;border:1px solid var(--line);border-radius:8px;padding:10
       <h2>1. Test theo 1 bên chân (3 hoặc 6 servo)</h2>
       <div class="row">
         <button class="act" data-cmd="scan 20">Quét ID (0–20)</button>
-        <button class="act" data-cmd="leg FL">FL (1-2-3)</button>
-        <button class="act" data-cmd="leg FR">FR (4-5-6)</button>
+        <button class="act" data-cmd="leg 1 2 3">RL (1-2-3)</button>
+        <button class="act" data-cmd="leg 10 11 12">RR (10-11-12)</button>
+        <button class="act" data-cmd="leg 7 8 9">FL (7-8-9)</button>
+        <button class="act" data-cmd="leg 4 5 6">FR (4-5-6)</button>
         <button class="act" data-cmd="side L">Trái (1-3, 7-9)</button>
         <button class="act" data-cmd="side R">Phải (4-6, 10-12)</button>
       </div>
@@ -241,7 +304,8 @@ for (const id of ["ax0", "ax1", "ax2"]) {
 }
 
 let epoch = 0, since = 0, lastSig = "", lastImuAxis = "", selectedId = null;
-let latestJoints = [], sliderBusy = false, pendingGoto = null, lastGotoAt = 0;
+let latestJoints = [], sliderBusy = false, stopGen = 0;
+const pendingGoto = new Map(), pRows = new Map();
 const imuHist = [], jointHist = {}, hover = {};
 
 async function sendCmd(cmd, quiet = false) {
@@ -253,16 +317,37 @@ async function sendCmd(cmd, quiet = false) {
   return res.ok;
 }
 
+// Latest target per servo; sent one at a time, so several servos can be queued without dropping any.
 async function flushGoto() {
-  if (sliderBusy || pendingGoto == null) return;
-  const wait = 70 - (Date.now() - lastGotoAt);
-  if (wait > 0) return setTimeout(flushGoto, wait);
-  const cmd = pendingGoto;
-  pendingGoto = null;
+  if (sliderBusy || !pendingGoto.size) return;
   sliderBusy = true;
-  lastGotoAt = Date.now();
-  try { await sendCmd(cmd, true); } finally { sliderBusy = false; }
-  if (pendingGoto != null) flushGoto();
+  try {
+    while (pendingGoto.size) {
+      const [id, g] = pendingGoto.entries().next().value;
+      pendingGoto.delete(id);
+      const gen = stopGen;
+      let ok = false;
+      try { ok = await sendCmd(g.cmd, true); } catch (e) { /* server gone: retried below, then dropped */ }
+      if (gen !== stopGen) { await sendCmd("stop", true).catch(() => {}); continue; }  // it may have landed after the stop
+      if (!ok && !pendingGoto.has(id)) {
+        if (++g.tries < 15) pendingGoto.set(id, g);
+        else { const r = pRows.get(id); if (r) setPend(r, true); }
+      }
+      await new Promise(r => setTimeout(r, ok ? 70 : 120));
+    }
+  } finally { sliderBusy = false; }
+}
+
+function pushGoto(id, deg, ms) {
+  pendingGoto.set(id, {cmd: `goto ${id} ${deg.toFixed(1)} ${Math.round(ms)}`, tries: 0});
+  flushGoto();
+}
+
+function haltAll(cmd = "stop") {
+  stopGen++;
+  pendingGoto.clear();
+  sendCmd(cmd);
+  for (const r of pRows.values()) { r.held = false; setPend(r, false); }
 }
 
 function queueGoto(deg, ms = 100) {
@@ -271,8 +356,7 @@ function queueGoto(deg, ms = 100) {
   $("#angleSlider").value = deg;
   $("#sldrDeg").textContent = deg.toFixed(1) + "°";
   $("#sldrCnt").textContent = Math.round(500 + deg * 2000 / 270);
-  pendingGoto = `goto ${id} ${deg.toFixed(1)} ${ms}`;
-  flushGoto();
+  pushGoto(id, deg, ms);
 }
 
 function selectServo(id, syncSlider = true) {
@@ -290,10 +374,11 @@ function selectServo(id, syncSlider = true) {
 
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-cmd]");
-  if (b) sendCmd(b.dataset.cmd);
+  if (!b) return;
+  if (b.dataset.cmd === "release") haltAll("release"); else sendCmd(b.dataset.cmd);
 });
-$("#stop").onclick = () => { pendingGoto = null; sendCmd("stop"); };
-document.addEventListener("keydown", e => { if (e.key === "Escape") { pendingGoto = null; sendCmd("stop"); } });
+$("#stop").onclick = () => haltAll();
+document.addEventListener("keydown", e => { if (e.key === "Escape") haltAll(); });
 
 $("#ampRange").oninput = e => $("#ampVal").textContent = e.target.value;
 $("#freqRange").oninput = e => $("#freqVal").textContent = e.target.value;
@@ -350,6 +435,180 @@ $("#spinRevBtn").onclick = () => {
 };
 $("#spinStopBtn").onclick = () => sendCmd(`spin ${selectedId || $("#oneId").value} 1500 200`);
 $("#rawBtn").onclick = () => sendCmd(`raw ${$("#rawTxt").value.trim()}`);
+
+// ----- Position panel: one row per servo -----
+const LEGS = [["FL · trước trái", 7], ["FR · trước phải", 4], ["RL · sau trái", 1], ["RR · sau phải", 10]];  // [name, shoulder ID]
+const POSE_KEY = "legtest.poses";
+const clampDeg = v => Math.max(0, Math.min(270, v));
+const pMs = () => Math.max(100, Math.min(4000, parseInt($("#pMs").value, 10) || 1000));
+
+function setPend(r, on) {
+  r.pend = on;
+  r.el.classList.toggle("pend", on);
+  const n = [...pRows.values()].filter(x => x.pend && x.online).length;
+  $("#pSend").textContent = n ? `Gửi ${n} servo đã chỉnh` : "Gửi các servo đã chỉnh";
+  $("#pSend").disabled = !n || pBusy;
+}
+let pBusy = true;
+
+function showDeg(r, deg) {
+  r.deg = clampDeg(deg);
+  r.sl.value = r.deg;
+  if (document.activeElement !== r.num) r.num.value = r.deg.toFixed(1);
+  r.cnt.textContent = Math.round(500 + r.deg * 2000 / 270);
+}
+
+function sendRow(r) {
+  if (!r.online || pBusy) return;
+  r.held = true;
+  setPend(r, false);
+  pushGoto(r.id, r.deg, pMs());
+}
+
+function editRow(r, deg, go) {
+  if (!Number.isFinite(deg)) return;
+  r.held = true;
+  showDeg(r, deg);
+  setPend(r, true);
+  if (go) sendRow(r);
+}
+
+function addRow(parent, id, name) {
+  const el = document.createElement("div");
+  el.className = "prow off";
+  el.innerHTML = `<span><b>ID ${id}</b> ${name}</span><span class="now">—</span>
+    <input type="range" min="0" max="270" step="0.5" value="135" aria-label="Góc servo ${id}">
+    <button data-d="-1">−1°</button><input type="number" min="0" max="270" step="0.5" value="135" aria-label="Nhập góc servo ${id}">
+    <button data-d="1">+1°</button><span class="muted">1500</span><button class="pri">Đi</button>`;
+  parent.appendChild(el);
+  const [m1, p1, go] = el.querySelectorAll("button");
+  const r = {id, el, now: el.children[1], sl: el.children[2], num: el.children[4], cnt: el.children[6],
+             deg: 135, held: false, pend: false, online: false};
+  pRows.set(id, r);
+  r.sl.oninput = () => editRow(r, parseFloat(r.sl.value), $("#pLive").checked);
+  r.num.oninput = () => editRow(r, parseFloat(r.num.value), false);
+  r.num.onblur = () => showDeg(r, r.deg);
+  r.num.onkeydown = e => { if (e.key === "Enter") { showDeg(r, r.deg); sendRow(r); } };
+  m1.onclick = () => editRow(r, r.deg - 1, true);
+  p1.onclick = () => editRow(r, r.deg + 1, true);
+  go.onclick = () => sendRow(r);
+  r.ctl = el.querySelectorAll("button,input");
+}
+
+LEGS.forEach(([name, base]) => {
+  const g = document.createElement("div");
+  g.innerHTML = `<div class="pleg">${name}</div>`;
+  $("#pRows").appendChild(g);
+  ROLES.forEach((role, i) => addRow(g, base + i, role));
+});
+
+function updateRows(joints, busy) {
+  pBusy = busy;
+  const seen = new Map(joints.map(j => [j.id, j]));
+  for (const j of joints) if (!pRows.has(j.id)) {
+    let g = $("#pOther");
+    if (!g) {
+      g = document.createElement("div");
+      g.id = "pOther";
+      g.innerHTML = `<div class="pleg">ID khác</div>`;
+      $("#pRows").appendChild(g);
+    }
+    addRow(g, j.id, "");
+  }
+  let n = 0;
+  for (const r of pRows.values()) {
+    const j = seen.get(r.id);
+    r.online = !!j && j.pos >= 0 && j.age !== null && j.age < 5;
+    if (r.online) n++;
+    r.el.classList.toggle("off", !r.online);
+    for (const c of r.ctl) c.disabled = !r.online || (busy && c.tagName === "BUTTON");
+    r.now.textContent = r.online ? degAbs(j.pos).toFixed(1) + "°" : "—";
+    r.now.title = r.online ? (j.torque === 1 ? "Đang giữ lực" : "Đang nhả lực") : "Chưa thấy servo";
+    r.now.style.color = r.online && j.torque === 1 ? "var(--good)" : "";
+    if (r.online && !r.held && document.activeElement !== r.num) showDeg(r, degAbs(j.pos));
+    if (r.pend) setPend(r, true);
+  }
+  if (![...pRows.values()].some(r => r.pend)) $("#pSend").disabled = true;
+  $("#pInfo").textContent = `Thấy ${n} servo · góc xanh = đang giữ lực`;
+}
+
+$("#pSend").onclick = () => {
+  const rows = [...pRows.values()].filter(r => r.pend && r.online);
+  if (rows.length && confirm(`Quay ${rows.length} servo?\n` + rows.map(r => `ID ${r.id}: ${r.now.textContent} → ${r.deg.toFixed(1)}°`).join("\n")))
+    rows.forEach(sendRow);
+};
+$("#pSync").onclick = () => { for (const r of pRows.values()) { r.held = false; setPend(r, false); } };
+$("#pRelease").onclick = () => haltAll("release");
+
+function poses() { try { return JSON.parse(localStorage.getItem(POSE_KEY)) || {}; } catch (e) { return {}; } }
+function listPoses(pick) {
+  const names = Object.keys(poses()).sort();
+  $("#poseSel").replaceChildren(...(names.length ? names : [""]).map(n => new Option(n || "(chưa lưu)", n)));
+  if (pick) $("#poseSel").value = pick;
+}
+$("#poseSave").onclick = () => {
+  const on = [...pRows.values()].filter(r => r.online);
+  if (!on.length) return alert("Chưa thấy servo nào để lưu.");
+  const name = (prompt("Tên tư thế (lưu góc đang đặt trong bảng):", $("#poseSel").value) || "").trim();
+  if (!name) return;
+  const all = poses();
+  if (all[name] && !confirm(`Ghi đè tư thế "${name}"?`)) return;
+  all[name] = Object.fromEntries(on.map(r => [r.id, +r.deg.toFixed(1)]));
+  localStorage.setItem(POSE_KEY, JSON.stringify(all));
+  listPoses(name);
+};
+$("#poseLoad").onclick = () => {
+  for (const [id, deg] of Object.entries(poses()[$("#poseSel").value] || {})) {
+    const r = pRows.get(+id);
+    if (r && r.online) editRow(r, deg, false);
+  }
+};
+$("#poseDel").onclick = () => {
+  const name = $("#poseSel").value, all = poses();
+  if (!name || !confirm(`Xóa tư thế "${name}"?`)) return;
+  delete all[name];
+  localStorage.setItem(POSE_KEY, JSON.stringify(all));
+  listPoses();
+};
+listPoses();
+
+// ----- Two rear legs (rear_legs.py) -----
+const R_NAMES = ["trái vai", "trái hông", "trái gối", "phải vai", "phải hông", "phải gối"];
+$("#rDirs").innerHTML = "Chiều: " + [1, 2, 4, 5].map(k => `<button class="act" data-cmd="rear dir ${k}">${R_NAMES[k]} <span id="rDir${k}"></span></button>`).join("");
+$("#rRef").onclick = () => { if (confirm("Hai chân đang đúng tư thế gập: vai thẳng, đùi chếch trước 45°, cẳng chân gập song song đùi?")) sendCmd("rear ref"); };
+function rearGo(cmd) {
+  if (confirm("Robot đã kê cao, bàn chân không chạm đất, dây không vướng chân?")) sendCmd(cmd);
+}
+document.querySelectorAll("[data-rear]").forEach(b => b.onclick = () => {
+  const m = b.dataset.rear;
+  rearGo("rear run " + (m === "script" ? m : [m, ...["#rStep", "#rLift", "#rFreq", "#rCyc"].map(i => +$(i).value)].join(" ")));
+});
+$("#heatOff").onchange = async e => {
+  const off = e.target.checked;
+  if (off && !confirm("Tắt bảo vệ nhiệt? Servo sẽ không tự ngắt khi nóng, bạn phải tự sờ kiểm tra.")) { e.target.checked = false; return; }
+  await sendCmd("rear heat " + (off ? 0 : 1));
+};
+function updateHeat(off, busy) {
+  $("#heatBox").style.display = off === undefined ? "none" : "";
+  if (off === undefined) return;
+  $("#heatOff").disabled = busy;
+  if (Date.now() - ($("#heatOff").t || 0) > 1500) $("#heatOff").checked = off;
+  $("#heatTxt").textContent = off ? "ĐANG BỎ QUA NHIỆT ĐỘ" : "Bỏ qua nhiệt độ (ngắt ở 80°C)";
+  $("#heatBox").style.borderColor = off ? "var(--bad)" : "";
+  $("#heatTxt").style.color = off ? "var(--bad)" : "";
+}
+$("#heatOff").addEventListener("change", e => { e.target.t = Date.now(); });
+function updateRear(c, joints) {
+  $("#rearBox").style.display = c ? "" : "none";
+  if (!c) return;
+  const on = c.ids.filter(i => joints.some(j => j.id === i && j.age !== null && j.age < 5)).length;
+  $("#rInfo").textContent = `${on}/6 servo trả lời · trái ${c.ids.slice(0, 3).join("-")}, phải ${c.ids.slice(3).join("-")}`;
+  $("#rRefSt").textContent = "mốc: " + c.ref.join(" ");
+  $("#rRange").textContent = c.range[4];
+  $("#rChk").textContent = c.checked ? "✓ đã xác nhận" : "chưa xác nhận";
+  $("#rChk").style.color = c.checked ? "var(--good)" : "var(--warn)";
+  for (const k of [1, 2, 4, 5]) $("#rDir" + k).textContent = c.dir[k] > 0 ? "+" : "−";
+}
 
 function smoothPts(pts, win = 3) {
   if (pts.length < win) return pts;
@@ -435,7 +694,8 @@ function buildJointCards(joints) {
   const prev = sel.value;
   sel.innerHTML = "";
   for (const j of joints) {
-    const legName = j.leg === 0 ? "TRƯỚC" : j.leg === 1 ? "SAU" : "CHUNG";
+    const leg = LEGS.find(([, base]) => j.id >= base && j.id < base + 3);
+    const legName = leg ? leg[0].slice(0, 2) : "CHUNG";
     const roleName = j.role >= 0 && j.role <= 2 ? ROLES[j.role] : "KHỚP";
     sel.add(new Option(`ID ${j.id} (${legName}-${roleName})`, String(j.id)));
     const card = document.createElement("div");
@@ -480,6 +740,9 @@ async function tick() {
 
     const busy = !!d.busy || !!d.error || d.mode !== 0;
     document.querySelectorAll(".act").forEach(b => b.disabled = busy);
+    updateRows(latestJoints, busy);
+    updateRear(d.rear, latestJoints);
+    updateHeat(d.heatOff, busy);
 
     if (d.note || d.error) {
       $("#banner").style.display = "block";

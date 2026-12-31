@@ -27,6 +27,8 @@ import webbrowser
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import rear_legs
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 FW_ROOT = os.path.dirname(HERE)
 ELF_STLINK = os.path.join(FW_ROOT, ".pio", "build", "stlink", "firmware.elf")
@@ -51,6 +53,7 @@ CMD_RE = re.compile(
     r"gait|tilt|home|zero|release|stop|page|imucal|"
     r"jog \d{1,3} -?\d{1,2}(\.\d+)?|dir \d{1,3} -?1|"
     r"amp \d{1,2}(\.\d+)?|freq \d(\.\d+)?|"
+    r"rear (ref|checked|cool|home|heat [01]|hold (33|100)|(dir|range) [0-5]|run (script|(squat|par|walk) -?\d{1,2} \d{1,2} [01](\.\d+)? \d{1,2}))|"
     r"imumap [+-][xyz] [+-][xyz] [+-][xyz]|setid \d{1,3} \d{1,3})$"
 )
 
@@ -424,6 +427,7 @@ class SerialWorker(BaseLink):
 ZL_PER_DEG = 2000.0 / 270.0
 ZL_POS_MIN, ZL_POS_MAX = 500, 2500
 ZL_POS_TOL = 28
+HOT_C, HOT_RISE = 80.0, 35.0    # nguong ngat; do tang cho phep khi da bam "Servo deu nguoi"
 
 
 def zl_parse_pos(s: str, sid: int):
@@ -460,7 +464,7 @@ def zl_parse_tv(s: str, sid: int):
             b /= 1000.0
         elif b > 20:
             b /= 10.0
-        if 0 <= a <= 150 and 3 <= b <= 20:
+        if 0 <= a <= 300 and 3 <= b <= 20:
             return a, b
     return None
 
@@ -483,8 +487,13 @@ class DirectWorker(BaseLink):
         self.side = "CHUA CHON"
         self.note = ""
         self._busy_label = ""
+        self.heat_off = False       # cong tac bo qua nhiet do; tu bat lai bao ve khi mo lai chuong trinh
+        self.rear = rear_legs.Rear(self)
 
     # ----- API cho handler -----
+    def state(self, since: int, epoch: int) -> dict:
+        return {**super().state(since, epoch), "rear": self.rear.c, "heatOff": self.heat_off}
+
     def submit(self, cmd: str) -> bool:
         if cmd in ("stop", "release"):
             self.abort = True
@@ -539,7 +548,7 @@ class DirectWorker(BaseLink):
             role, leg = -1, -1
             if 1 <= sid <= 12:
                 role = (sid - 1) % 3
-                leg = 0 if (sid - 1) // 3 < 2 else 1
+                leg = 0 if 4 <= sid <= 9 else 1    # ID 1-3 = RL, 4-6 = FR, 7-9 = FL, 10-12 = RR
             s = {"id": sid, "leg": leg, "role": role, "dir": 1, "zero": 1500, "active": False,
                  "pos": -1, "target": -1, "torque": -1, "temp": None, "tempF": None, "volt": None,
                  "seen": 0.0, "rtv": 0.0, "ok": 0, "fail": 0, "lat": 0}
@@ -609,7 +618,11 @@ class DirectWorker(BaseLink):
         return True
 
     def _hot(self, s: dict) -> bool:
-        return s["temp"] is not None and s["temp"] >= 70.0
+        # Cam bien nhiet cua cac servo lech nhau va doi theo dien ap: da xac nhan nguoi thi tinh theo do tang
+        if self.heat_off:
+            return False
+        lim = HOT_C if s.get("cold") is None else s["cold"] + HOT_RISE
+        return s["temp"] is not None and s["temp"] >= lim
 
     def _active(self, n: int = 6):
         act = [s for s in sorted(self.slots.values(), key=lambda x: x["id"]) if s["active"]][:n]
@@ -820,6 +833,8 @@ class DirectWorker(BaseLink):
             self._release_all()
             self.abort = False
             self._say("Da nha luc.")
+        elif c == "rear":
+            self.rear.cmd(a[1:])
         elif c == "goto":
             self._goto(int(a[1]), float(a[2]), int(a[3]) if len(a) > 3 else 120)
         elif c == "jog":
@@ -870,7 +885,7 @@ class DirectWorker(BaseLink):
             self.abort = False
         elif c == "leg":
             if len(a) == 2:
-                base = {"FL": 1, "FR": 4, "RL": 7, "RR": 10}[a[1].upper()]
+                base = {"FL": 7, "FR": 4, "RL": 1, "RR": 10}[a[1].upper()]
                 ids, label = [base, base + 1, base + 2], a[1].upper()
             else:
                 ids, label = [int(x) for x in a[1:4]], "1 CHAN (3)"
@@ -878,7 +893,7 @@ class DirectWorker(BaseLink):
             self._say(f"Active 1 chan {label}: {ids}")
         elif c == "side":
             if len(a) == 2:
-                ids = [1, 2, 3, 7, 8, 9] if a[1].upper() == "L" else [4, 5, 6, 10, 11, 12]
+                ids = [7, 8, 9, 1, 2, 3] if a[1].upper() == "L" else [4, 5, 6, 10, 11, 12]
                 label = "BEN TRAI" if a[1].upper() == "L" else "BEN PHAI"
             else:
                 ids, label = [int(x) for x in a[1:7]], "1 BEN (6)"
@@ -917,11 +932,11 @@ class DirectWorker(BaseLink):
 
     def _serve(self, ser):
         self.ser = ser
+        self.abort = False
         self.t0 = time.time()
         with self.lock:
             self.epoch += 1
             self.samples.clear()
-            self.log.clear()
             self.error = ""
         self._say(f"[ZLink] da mo {self.port} @ {self.baud}")
         for s in self.slots.values():
@@ -935,14 +950,14 @@ class DirectWorker(BaseLink):
         while True:
             if not self.jobs.empty():
                 cmd = self.jobs.get_nowait()
+                if self.abort and cmd not in ("stop", "release"):
+                    continue  # a stop is queued behind this command: skip straight to it
                 is_move = cmd.startswith(("goto ", "jog "))
                 self._busy_label = "" if is_move else cmd
                 try:
                     self._do(cmd)
                 except Exception as e:
                     self._say(f"LOI khi chay '{cmd}': {e}")
-                if cmd not in ("stop", "release") and self.abort:
-                    self.abort = False
                 self._busy_label = ""
             else:
                 self._idle_step(state)
@@ -971,6 +986,12 @@ class DirectWorker(BaseLink):
                 with serial.Serial(dev, self.baud, timeout=0.02) as ser:
                     self._serve(ser)
             except Exception as e:
+                if self.ser is not None:            # dang noi thi rot: giu lai dau vet trong log
+                    self.ser = None
+                    self._say(f"!! {time.strftime('%H:%M:%S')} MAT CONG {self.port} khi "
+                              + (f"dang chay '{self._busy_label}'" if self._busy_label else "ranh")
+                              + f", ap doc cuoi {self.volt:.1f}V: {type(e).__name__}")
+                    self._busy_label = ""
                 with self.lock:
                     self.error = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
                     self.busy = ""
